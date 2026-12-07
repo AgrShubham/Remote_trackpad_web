@@ -21,10 +21,11 @@
 
 **Remote Trackpad Pro** is an open-source wireless peripheral server that transforms your mobile browser into a high-precision, MacBook-grade glass trackpad, a dual-layout console gamepad, and an authentic physical mechanical keyboard for your computer.
 
+- **Matte Monochrome Mobile-Aligned UI**: Redesigned to match the Remote Mouse Pro mobile app ([DESIGN_PRINCIPLES.md](DESIGN_PRINCIPLES.md)) with **Obsidian Dark** and **Studio Light** themes (defaulting to system theme), a Home Hub Bento Grid, and a floating BottomDock.
 - **Zero Client Installations**: Runs entirely inside your mobile browser (Chrome, Safari, Edge, Samsung Internet). No apps or APKs to download.
 - **Zero Kernel Drivers**: Directly commands user-space OS inputs via `pynput` with zero anti-cheat conflicts.
 - **100% Offline & Private**: Works strictly over your local Wi-Fi network (LAN). Zero cloud telemetry or external dependencies.
-- **Dual Tactile & Acoustic Engine**: Synthesizes real-time Cherry MX mechanical clicks and triggers hardware vibration waveforms (`navigator.vibrate`) for universal physical feedback on both Android and iOS.
+- **Independent Acoustic & Haptic Engine**: Bundled `.wav` click and mechanical key audio (`mouseSoundEnabled` & `keyboardSoundEnabled`) paired with `navigator.vibrate` haptic feedback.
 
 > 📖 **Looking for full technical specifications, mathematical models, and network schemas?** Check out the comprehensive [PROJECT_DETAILS.md](PROJECT_DETAILS.md).
 
@@ -32,16 +33,19 @@
 
 ## ✨ Features
 
-### 🖱️ 1. MacBook-Style Monolithic Glass Trackpad
-- **Monolithic Satin Glass Surface**: Beautiful dark glass container (`#121319`) with Force Touch tactile active states.
-- **Integrated Click Strip**: Left & Right click zones built directly into the bottom of the glass with a laser-etched divider.
-- **Thumb-and-Glide Dragging**: Hold the Left Click zone with one thumb while moving another finger to smoothly select text or drag windows.
-- **macOS Pointer Ballistics**: Piecewise velocity acceleration curve that allows single-pixel precision on slow moves and multi-monitor traversals on flicks.
-- **`requestAnimationFrame` (rAF) Batching**: Batches touch updates aligned with your 60Hz/120Hz display refresh rate, eliminating network jitter.
-- **Natural Inertial Momentum Scrolling**: Two-finger swipe in any direction with natural friction decay ($0.92$/frame) upon release.
-- **Two-Finger Tap**: Tap anywhere with two fingers for an instantaneous Right Click.
-- **Double-Tap & Hold Drag Lock**: Double-tap and hold to drag windows without holding physical buttons.
-- **Dedicated Fullscreen Mode**: Top toolbar `[ ⛶ Fullscreen ]` button expands the glass trackpad edge-to-edge across `100vw` × `100dvh` with safe-area insets.
+### 1. Home Hub, BottomDock & Settings
+- **Native-Minimal Splash**: Centered app logo (`108×108`) with clean fade-in/out.
+- **Hero Connection Card**: Live Socket.IO status (`ONLINE • SOCKET.IO`), real-time latency pill (`<1ms` / `Xms`), host name, LAN `IP:PORT`, and `Reconnect` action.
+- **6-Card Control Decks Bento Grid**: Launch `Touchpad`, `Keyboard`, `Gamepad`, `Media`, `Presentation`, or `Macros`.
+- **Quick System Tools Strip**: One-tap `Lock PC` (`Win+L`), `Desktop` (`Win+D`), `Tasks` (`Win+Tab`), and `Mute`.
+- **Settings**: Theme Mode (`System` / `Dark` / `Light`), independent Mouse & Keyboard click sounds, Vibration toggle, Cursor Sensitivity & Scroll Speed sliders, Default Launch Surface, and Reset Preferences.
+
+---
+
+### 🖱️ 2. Precision Touchpad
+- **Matte Dotted Touch Surface**: Clean monochrome surface with 1-finger cursor movement, tap-to-click, 2-finger tap for Right Click, 2-finger scroll, and double-tap & hold drag lock (`DRAGGING` pill).
+- **Bottom Action Strip**: Dedicated `Left Click`, `M` (Middle Click), and `Right Click` buttons, plus a quick `Keyboard` toggle in the header.
+- **Dedicated Fullscreen Mode**: Expands edge-to-edge with a floating `Exit Fullscreen` pill.
 
 <div align="center">
   <table>
@@ -111,45 +115,18 @@ A complete, driverless handheld controller designed for PC gaming with pixel-per
 
 ---
 
-### ⌨️ 3. Physical Mechanical Keyboard
-A full reproduction of an authentic 80% / Tenkeyless (TKL) physical mechanical keyboard:
-
-- **Full Physical Key Layout**:
-  - **Function Row**: `Esc`, `F1`–`F4`, `F5`–`F8`, `F9`–`F12` with authentic spacing gaps.
-  - **Number Row**: Dual-character legends (`` ` `` / `~`, `1` / `!`, etc.) and wide `Backspace ⌫`.
-  - **QWERTY Row**: `Tab ⇥` (1.5u), `Q`–`P`, `[`, `]`, `\`.
-  - **Home Row**: `Caps Lock` (1.75u), `A`–`L`, `;`, `'`, and wide `Enter ↵` (2.25u).
-  - **Shift Row**: Left `⇧ Shift` (2.25u), `Z`–`/`, and Right `⇧ Shift` (2.75u).
-  - **Bottom Row**: `Ctrl`, `Win`, `Alt`, 6.25u wide `Spacebar`, `Alt`, `Fn`, `Ctrl`.
-  - **Navigation Block**: `PrtSc`, `ScrLk`, `Pause`, `Ins`, `Home`, `PgUp`, `Del`, `End`, `PgDn`.
-  - **Inverted-T Arrow Cluster**: Standalone directional cluster (`↑`, `←`, `↓`, `→`).
-- **Acoustic Cherry MX Switch Synthesizer**:
-  - Web Audio API synthesizes realistic mechanical switch acoustics on every keystroke:
-    - **Alpha/Numeric Keys**: 1750Hz tactile snap click + 220Hz bottom-out clack.
-    - **Spacebar**: Deep hollow stabilizer thud (140Hz) + metallic spring snap.
-    - **Enter / Backspace / Shift**: Heavy stabilized mechanical clack.
-  - Top toolbar toggle: `[ 🔊 Click Sound: ON / OFF ]`.
-- **Smart Modifier Latching**:
-  - Tapping `Shift` dynamically reveals uppercase letters and symbols across the keyboard.
-  - Tapping `Caps Lock` toggles green LED indicators on the key and top bar.
-  - Tapping `Ctrl` or `Alt` latches the modifier in blue, enabling effortless mobile execution of combos like `Ctrl + C`, `Ctrl + V`, and `Alt + Tab`.
-- **Dedicated Fullscreen Mode**: Tap `[ ⛶ Fullscreen ]` for a full-width typing console.
-
-<div align="center">
-  <img src="assets/Keyboard%20control.png" width="880" alt="Mechanical Keyboard Console" style="border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.6); max-width: 100%;" /><br/>
-  <b>80% / TKL Mechanical Keyboard Console with Realistic Keycap Geometry & Cherry MX Acoustics</b>
-</div>
+### ⌨️ 3. Gboard-Style Keyboard & Mini-Trackpad
+- **5-Row QWERTY Layout**: Optional Number Row (`1–0`), `?123` symbol layer, `Shift`, sticky modifiers (`Ctrl`, `Alt`, `Win`), `Esc`, and `Tab` utility ribbon.
+- **Upper Mini-Trackpad**: Integrated cursor/tap surface above the keys.
+- **Keyboard Preferences Modal (⚙)**: Toggle Number Row, Upper Mini-Trackpad, and Key Height (`Compact 38px` / `Normal 44px` / `Tall 50px`).
+- **Tactile `.wav` Key Audio**: Real key/enter/spacebar `.wav` samples controlled independently by `Keyboard Click Sounds`.
 
 ---
 
-### 🎵 4. Media & System Controller
-- Instant playback controls: `⏮ Prev`, `⏯ Play/Pause`, `⏭ Next`.
-- Volume toggles: `🔉 Vol -`, `🔇 Mute`, `🔊 Vol +`.
-
-<div align="center">
-  <img src="assets/media%20control.png" width="300" alt="Media Controls Interface" style="border-radius: 16px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);" /><br/><br/>
-  <b>Dedicated Media & Master Volume Controls</b>
-</div>
+### 🎵 4. Media, Presentation & Macros
+- **Media Remote**: Inverted high-contrast Play/Pause disc, Prev/Next, and Volume `−` / Mute / `+` using crisp monochrome SVGs.
+- **Presentation**: Rehearsal timer (`Start` / `Pause` / `Reset`), Prev/Next Slide, Start Slideshow (`F5`), Black Screen (`B`), and Exit (`Esc`).
+- **Macros & Shortcuts**: Categorized Windows System, Browser Navigation, and Editing & Clipboard shortcuts executed via Socket.IO `shortcut` combos.
 
 ---
 
@@ -309,9 +286,9 @@ The server will print your active LAN IP address:
 
 ## 🛠️ Configuration & Settings
 
-- **Sensitivity Slider**: Adjust trackpad sensitivity on mobile from `0.5×` to `3.5×` in real time.
-- **Port**: Default is `5000`. You can change it in [server.py](server.py) by modifying the `port` argument in `socketio.run()`.
-- **Button Remapping**: Long-press any gamepad button for 750ms to rename it and rebind its PC key.
+- **Sensitivity & Scroll Sliders**: Adjust trackpad sensitivity (`0.5×–3.0×`) and scroll speed (`0.4×–2.5×`) in Settings.
+- **Port**: Default is `5000`. Override via the `PORT` environment variable (e.g., `$env:PORT = "5005"; python server.py`).
+- **Gamepad Move, Resize & Rebind**: Tap `Edit` in Gamepad to drag controls, scale (`0.65×–1.50×`), or rebind shoulder/trigger inputs (persisted in `localStorage`).
 
 ---
 
@@ -340,14 +317,10 @@ The server will print your active LAN IP address:
 ---
 
 ## 🗺️ Roadmap
-- [x] MacBook-Style Monolithic Glass Trackpad with Force Touch click zones
-- [x] Multi-Waveform Haptic Engine & Web Audio acoustic click synthesis
-- [x] Natural Two-Finger Inertial Momentum Scrolling
-- [x] Full Physical Mechanical Keyboard (TKL layout, Cherry MX sound synthesizer, modifier latching)
-- [x] Dual-Layout Gamepad Console (Asymmetric & Symmetric, dynamic labels, live remap modal, concentric dual sticks)
-- [x] Dedicated Fullscreen Modes across Trackpad, Gamepad, and Keyboard
-- [x] Gyroscope Motion Steering & Aiming
-- [ ] Customizable Macro Buttons & App Shortcuts
+- [x] Matte Monochrome Mobile-Aligned UI (Obsidian Dark & Studio Light themes)
+- [x] Home Hub, Floating BottomDock, Presentation Timer, and Macros / Shortcuts Deck
+- [x] Customizable Gamepad Studio (`Move & Resize` floating HUD + Rebind Modal)
+- [x] Gboard-Style Keyboard with Mini-Trackpad, Preferences Modal & `.wav` Click Audio
 - [ ] QR Code Terminal Display for Instant Phone Pairing
 
 ---

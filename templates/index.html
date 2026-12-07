@@ -1,3288 +1,662 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <title>Remote Trackpad Pro</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-
-  <!-- Socket.IO client hosted locally for fast LAN / offline loading -->
+  <title>Remote Mouse Pro</title>
+  <link rel="icon" type="image/png" href="/static/images/app-logo.png" />
+  <link rel="stylesheet" href="/static/css/app.css" />
   <script src="/static/socket.io.min.js"></script>
-
-  <style>
-    :root {
-      --bg: #0b0c10;
-      --card: #15161e;
-      --accent: #4f8cff;
-      --accent-glow: rgba(79, 140, 255, 0.35);
-      --accent-soft: rgba(79, 140, 255, 0.16);
-      --border: rgba(255, 255, 255, 0.08);
-      --border-highlight: rgba(255, 255, 255, 0.15);
-      --text-main: #f5f5f7;
-      --text-muted: #8b8d9c;
-      --trackpad-surface: linear-gradient(170deg, #1f202b 0%, #13141b 55%, #0d0e13 100%);
-      
-      /* Screenshot Gamepad Design Tokens */
-      --gp-bg: #18181a;
-      --gp-btn-base: #525256;
-      --gp-btn-border: #2c2c2e;
-      --gp-btn-text: #18181a;
-      --gp-btn-active: #787880;
-      --gp-stick-outer: #242426;
-      --gp-stick-ring: #333336;
-      --gp-stick-knob: #545458;
-    }
-
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html {
-      height: 100%;
-      height: -webkit-fill-available;
-    }
-
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at 50% 0%, #1e1f2b 0%, #08080c 70%);
-      color: var(--text-main);
-      display: flex;
-      flex-direction: column;
-      height: 100vh;
-      height: 100dvh;
-      min-height: -webkit-fill-available;
-      overflow: hidden;
-      touch-action: none;
-    }
-
-    .app {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-    }
-
-    /* Header */
-    .header {
-      padding: 8px 14px 6px;
-      text-align: center;
-      background: linear-gradient(to bottom, #161720, #101117);
-      border-bottom: 1px solid var(--border);
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
-      z-index: 10;
-      flex-shrink: 0;
-    }
-
-    .app-title {
-      font-weight: 600;
-      font-size: 15px;
-      letter-spacing: 0.02em;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 7px;
-    }
-
-    .logo-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 999px;
-      background: var(--accent);
-      box-shadow: 0 0 10px var(--accent-glow);
-    }
-
-    #status {
-      font-size: 11px;
-      margin-top: 1px;
-      color: var(--text-muted);
-      transition: color 0.2s;
-    }
-
-    /* Tabs */
-    .tabs {
-      display: flex;
-      padding: 6px 10px;
-      gap: 6px;
-      background: #0f1015;
-      border-bottom: 1px solid var(--border);
-      z-index: 10;
-      flex-shrink: 0;
-    }
-
-    .tab-btn {
-      flex: 1;
-      padding: 7px 4px;
-      border-radius: 10px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--text-muted);
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: all 0.15s ease;
-      text-align: center;
-    }
-
-    .tab-btn.active {
-      background: var(--accent-soft);
-      border-color: rgba(79, 140, 255, 0.4);
-      color: var(--text-main);
-      box-shadow: 0 2px 8px rgba(79, 140, 255, 0.15);
-    }
-
-    /* Main Container */
-    .content {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      padding: 6px 10px;
-      padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
-      gap: 6px;
-      min-height: 0;
-      overflow: hidden;
-    }
-
-    .view {
-      display: none;
-      height: 100%;
-      flex-direction: column;
-      gap: 6px;
-      min-height: 0;
-      overflow: hidden;
-    }
-
-    .view.active {
-      display: flex;
-    }
-
-    /* ==================== MacBook Trackpad ==================== */
-    
-    .trackpad-toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 6px 12px;
-      background: rgba(22, 23, 31, 0.85);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      flex-shrink: 0;
-      box-sizing: border-box;
-      width: 100%;
-    }
-
-    .toolbar-left {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex: 1;
-      min-width: 0;
-    }
-
-    .toolbar-label {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      flex-shrink: 0;
-    }
-
-    .speed-slider {
-      flex: 1;
-      min-width: 60px;
-      max-width: 140px;
-      height: 4px;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-
-    .speed-value {
-      font-size: 11px;
-      font-weight: 600;
-      color: var(--text-main);
-      min-width: 28px;
-      font-variant-numeric: tabular-nums;
-      flex-shrink: 0;
-    }
-
-    .trackpad-fullscreen-btn {
-      flex-shrink: 0;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      color: #e5e5ea;
-      font-size: 11.5px;
-      font-weight: 600;
-      cursor: pointer;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      transition: all 0.15s ease;
-      user-select: none;
-      -webkit-user-select: none;
-      white-space: nowrap;
-    }
-
-    .trackpad-fullscreen-btn:active {
-      transform: scale(0.94);
-      background: rgba(79, 140, 255, 0.3);
-      border-color: #60a5fa;
-      color: #ffffff;
-    }
-
-    .trackpad-fullscreen-btn.is-fullscreen {
-      background: rgba(52, 211, 153, 0.15);
-      border-color: rgba(52, 211, 153, 0.4);
-      color: #34d399;
-    }
-
-    /* ==================== Fullscreen Trackpad Mode (Edge-to-Edge) ==================== */
-    :fullscreen #view-touchpad,
-    :-webkit-full-screen #view-touchpad,
-    #view-touchpad.is-fullscreen {
-      position: fixed;
-      inset: 0;
-      z-index: 99999;
-      width: 100vw;
-      height: 100vh;
-      height: 100dvh;
-      background: #0b0c10;
-      padding: 0;
-      margin: 0;
-      gap: 0;
-      box-sizing: border-box;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-
-    :fullscreen #view-touchpad .trackpad-toolbar,
-    :-webkit-full-screen #view-touchpad .trackpad-toolbar,
-    #view-touchpad.is-fullscreen .trackpad-toolbar {
-      border-radius: 0;
-      border: none;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-      background: rgba(14, 15, 21, 0.96);
-      padding: calc(4px + env(safe-area-inset-top, 0px)) calc(14px + env(safe-area-inset-right, 0px)) 4px calc(14px + env(safe-area-inset-left, 0px));
-      margin: 0;
-      width: 100%;
-      height: auto;
-      flex-shrink: 0;
-    }
-
-    :fullscreen #view-touchpad .mac-trackpad-frame,
-    :-webkit-full-screen #view-touchpad .mac-trackpad-frame,
-    #view-touchpad.is-fullscreen .mac-trackpad-frame {
-      border-radius: 0;
-      border: none;
-      margin: 0;
-      box-shadow: none;
-      flex: 1;
-      width: 100%;
-      min-height: 0;
-    }
-
-    :fullscreen #view-touchpad .trackpad-motion-zone,
-    :-webkit-full-screen #view-touchpad .trackpad-motion-zone,
-    #view-touchpad.is-fullscreen .trackpad-motion-zone {
-      padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px);
-    }
-
-    :fullscreen #view-touchpad .trackpad-click-strip,
-    :-webkit-full-screen #view-touchpad .trackpad-click-strip,
-    #view-touchpad.is-fullscreen .trackpad-click-strip {
-      height: clamp(50px, 14vh, 64px);
-      min-height: 0;
-      padding: 0 calc(10px + env(safe-area-inset-right, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
-      background: linear-gradient(180deg, rgba(22, 24, 33, 0.98) 0%, rgba(10, 11, 16, 0.99) 100%);
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 0;
-      box-sizing: border-box;
-      flex-shrink: 0;
-    }
-
-    :fullscreen #view-touchpad .click-zone,
-    :-webkit-full-screen #view-touchpad .click-zone,
-    #view-touchpad.is-fullscreen .click-zone {
-      height: clamp(38px, 11vh, 48px);
-      border-radius: 12px;
-      font-size: clamp(12.5px, 3vh, 14px);
-    }
-
-    :fullscreen #view-touchpad .trackpad-guide-bar,
-    :-webkit-full-screen #view-touchpad .trackpad-guide-bar,
-    #view-touchpad.is-fullscreen .trackpad-guide-bar {
-      display: none;
-    }
-
-    /* Monolithic Trackpad Glass Surface */
-    .mac-trackpad-frame {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      position: relative;
-      background: var(--trackpad-surface);
-      border-radius: 20px;
-      border: 1px solid var(--border);
-      box-shadow: 
-        inset 0 1px 1px var(--border-highlight),
-        inset 0 -1px 2px rgba(0, 0, 0, 0.8),
-        0 14px 36px rgba(0, 0, 0, 0.65);
-      touch-action: none;
-      overflow: hidden;
-      user-select: none;
-      -webkit-user-select: none;
-      cursor: default;
-    }
-
-    .mac-trackpad-frame::before {
-      content: "";
-      position: absolute;
-      inset: 0;
-      background: radial-gradient(circle at 50% 25%, rgba(255, 255, 255, 0.04) 0%, transparent 65%);
-      pointer-events: none;
-    }
-
-    .trackpad-motion-zone {
-      flex: 1;
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    .trackpad-center-mark {
-      width: 46px;
-      height: 46px;
-      border-radius: 50%;
-      border: 1px dashed rgba(255, 255, 255, 0.08);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      opacity: 0.5;
-      pointer-events: none;
-    }
-
-    .trackpad-center-mark::after {
-      content: "";
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: rgba(255, 255, 255, 0.15);
-    }
-
-    .drag-pill {
-      position: absolute;
-      top: 12px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(245, 158, 11, 0.18);
-      border: 1px solid rgba(245, 158, 11, 0.4);
-      color: #fbbf24;
-      font-size: 11px;
-      font-weight: 600;
-      opacity: 0;
-      transform: translateY(-6px);
-      transition: all 0.2s ease;
-      pointer-events: none;
-    }
-
-    .drag-pill.active {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    .trackpad-click-strip {
-      height: 72px;
-      min-height: 72px;
-      flex-shrink: 0;
-      position: relative;
-      display: flex;
-      align-items: center;
-      padding: 0 6px;
-      border-top: 1px solid rgba(255, 255, 255, 0.12);
-      background: linear-gradient(180deg, rgba(26, 28, 38, 0.97) 0%, rgba(13, 14, 20, 0.99) 100%);
-      box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.55);
-    }
-
-    .click-divider {
-      position: absolute;
-      top: 14%;
-      bottom: 14%;
-      left: 50%;
-      width: 1px;
-      background: linear-gradient(to bottom, transparent, rgba(255, 255, 255, 0.22), transparent);
-      pointer-events: none;
-      transform: translateX(-50%);
-      z-index: 2;
-    }
-
-    .click-zone {
-      flex: 1;
-      height: 54px;
-      margin: 0 4px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      font-size: 14px;
-      font-weight: 600;
-      color: #ffffff;
-      cursor: pointer;
-      position: relative;
-      border-radius: 14px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
-      transition: all 0.1s ease;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-
-    .click-zone svg {
-      opacity: 0.95;
-      stroke: #60a5fa;
-      transition: all 0.1s ease;
-    }
-
-    .click-zone.active-press {
-      background: rgba(79, 140, 255, 0.25);
-      border-color: rgba(79, 140, 255, 0.75);
-      color: #ffffff;
-      box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.7), 0 0 16px rgba(79, 140, 255, 0.4);
-      transform: scale(0.97);
-    }
-
-    .click-zone.active-press svg {
-      opacity: 1;
-      transform: scale(0.92);
-    }
-
-    .trackpad-guide-bar {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 5px 8px;
-      font-size: 10.5px;
-      font-weight: 500;
-      color: #9da0b5;
-      background: rgba(18, 19, 26, 0.85);
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      text-align: center;
-      flex-shrink: 0;
-    }
-
-    .guide-item {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-    }
-
-    .guide-sep {
-      margin: 0 6px;
-      opacity: 0.35;
-    }
-
-    /* ================================================================ */
-    /* ==================== SCREENSHOT GAMEPAD UI ===================== */
-    /* ================================================================ */
-
-    #view-gamepad {
-      padding: 0;
-      margin: 0;
-      width: 100%;
-      height: 100%;
-      background: var(--gp-bg);
-      display: none;
-      position: relative;
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-      overflow: hidden;
-    }
-
-    #view-gamepad.active {
-      display: flex;
-      flex-direction: column;
-    }
-
-    /* Fullscreen Gamepad Container (Fits 100% of mobile screen) */
-    .gamepad-fullscreen-canvas {
-      flex: 1;
-      width: 100%;
-      height: 100%;
-      position: relative;
-      overflow: hidden;
-      padding: 0;
-      margin: 0;
-      background: var(--gp-bg);
-    }
-
-    /* When browser is in Fullscreen, expand completely */
-    :fullscreen #view-gamepad,
-    :-webkit-full-screen #view-gamepad {
-      position: fixed;
-      inset: 0;
-      z-index: 99999;
-      width: 100vw;
-      height: 100dvh;
-    }
-
-    /* Top Navigation (3 Dots + Fullscreen Button) */
-    .gp-top-row {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      z-index: 20;
-    }
-
-    .gp-top-side {
-      pointer-events: none;
-    }
-
-    .gp-top-side.right {
-      position: absolute;
-      top: calc(8px + env(safe-area-inset-top, 0px));
-      right: calc(12px + env(safe-area-inset-right, 0px));
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      pointer-events: auto;
-      z-index: 50;
-    }
-
-    .gp-top-center {
-      position: absolute;
-      left: 50%;
-      top: 8.5%;
-      transform: translate(-50%, -50%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: clamp(16px, 6.2vmin, 44px);
-      pointer-events: auto;
-      z-index: 30;
-    }
-
-    .gp-fullscreen-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      color: #e5e5ea;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      transition: all 0.15s ease;
-      user-select: none;
-      -webkit-user-select: none;
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-    }
-
-    .gp-fullscreen-btn:active {
-      transform: scale(0.94);
-      background: rgba(79, 140, 255, 0.3);
-      border-color: #60a5fa;
-      color: #ffffff;
-    }
-
-    .gp-fullscreen-btn.is-fullscreen {
-      background: rgba(52, 211, 153, 0.15);
-      border-color: rgba(52, 211, 153, 0.4);
-      color: #34d399;
-    }
-
-    .gp-fullscreen-btn svg {
-      flex-shrink: 0;
-    }
-
-    .gp-dot-toggle {
-      width: clamp(16px, 3.2vmin, 22px);
-      height: clamp(16px, 3.2vmin, 22px);
-      border-radius: 50%;
-      border: 2px solid #8e8e93;
-      background: transparent;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      padding: 0;
-      transition: all 0.15s ease;
-    }
-
-    .gp-dot-toggle.active {
-      border-color: #d1d1d6;
-    }
-
-    .gp-dot-toggle.active::after {
-      content: '';
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: #d1d1d6;
-    }
-
-    .gp-wifi-beacon {
-      width: clamp(18px, 3.6vmin, 24px);
-      height: clamp(18px, 3.6vmin, 24px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #636366;
-      cursor: pointer;
-    }
-
-    .gp-wifi-beacon.connected {
-      color: #34d399;
-    }
-
-    /* Layout Switcher Container */
-    .gp-layout-viewport {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-    }
-
-    .gp-layout-stage {
-      width: 100%;
-      height: 100%;
-      position: absolute;
-      inset: 0;
-      display: none;
-    }
-
-    .gp-layout-stage.active {
-      display: block;
-    }
-
-    /* Layout Wings (Left, Center, Right) - full bleed overlay */
-    .gp-wing-left, .gp-wing-right {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-    }
-
-    .gp-wing-center {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      pointer-events: none;
-      display: block;
-    }
-
-    /* Center Navigation Buttons & Pill */
-    .gp-center-nav-buttons {
-      position: absolute;
-      left: 50%;
-      top: 36.23%;
-      transform: translate(-50%, -50%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: clamp(14px, 5.5vmin, 36px);
-      pointer-events: auto;
-      z-index: 10;
-    }
-
-    .gp-nav-circle-btn {
-      width: clamp(34px, 9.5vmin, 48px);
-      height: clamp(34px, 9.5vmin, 48px);
-      border-radius: 50%;
-      background: #48484a;
-      border: 2px solid #2c2c2e;
-      color: #1a1a1c;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      box-shadow: 0 4px 8px rgba(0,0,0,0.4);
-      transition: transform 0.08s, background 0.08s, color 0.08s;
-      user-select: none;
-      -webkit-user-select: none;
-      pointer-events: auto;
-    }
-
-    .gp-nav-circle-btn svg {
-      width: 55%;
-      height: 55%;
-      fill: #1c1c1e;
-    }
-
-    .gp-nav-circle-btn.active-press {
-      background: #6c6c70;
-      transform: scale(0.92);
-    }
-    .gp-nav-circle-btn.active-press svg {
-      fill: #ffffff;
-    }
-
-    .gp-status-pill {
-      position: absolute;
-      left: 50%;
-      top: 50.82%;
-      transform: translate(-50%, -50%);
-      padding: 4px 18px;
-      border-radius: 999px;
-      background: #28282b;
-      border: 1.5px solid #3a3a3c;
-      color: #8e8e93;
-      font-size: clamp(11px, 2.2vmin, 14px);
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      pointer-events: auto;
-      white-space: nowrap;
-      box-shadow: 0 3px 8px rgba(0,0,0,0.4);
-      z-index: 10;
-    }
-
-    .gp-status-pill.linked {
-      color: #34d399;
-      border-color: rgba(52, 211, 153, 0.4);
-      background: rgba(52, 211, 153, 0.1);
-    }
-
-    .gp-status-pill.linked::before {
-      content: '';
-      width: 5px;
-      height: 5px;
-      border-radius: 50%;
-      background: #34d399;
-      box-shadow: 0 0 6px #34d399;
-    }
-
-    /* Circular Gamepad Buttons (LB, LT, RB, RT, LS, RS, A, B, X, Y) */
-    .gp-round-btn {
-      width: clamp(40px, 13.5vmin, 68px);
-      height: clamp(40px, 13.5vmin, 68px);
-      border-radius: 50%;
-      background: var(--gp-btn-base);
-      border: 3px solid var(--gp-btn-border);
-      color: var(--gp-btn-text);
-      font-weight: 800;
-      font-size: clamp(13px, 3.8vmin, 20px);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      position: absolute;
-      transform: translate(-50%, -50%);
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
-      transition: transform 0.08s, background 0.08s, color 0.08s;
-      user-select: none;
-      -webkit-user-select: none;
-      touch-action: none;
-      z-index: 5;
-      pointer-events: auto;
-    }
-
-    .gp-round-btn span.label-text {
-      pointer-events: none;
-      letter-spacing: -0.02em;
-    }
-
-    .gp-round-btn.active-press {
-      background: var(--gp-btn-active);
-      color: #ffffff;
-      transform: translate(-50%, -50%) scale(0.92);
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.7);
-    }
-
-    /* 4-Petal Clover D-Pad */
-    .clover-dpad {
-      width: clamp(118px, 38.5vmin, 192px);
-      height: clamp(118px, 38.5vmin, 192px);
-      position: absolute;
-      transform: translate(-50%, -50%);
-      touch-action: none;
-      z-index: 5;
-      pointer-events: auto;
-    }
-
-    .dpad-petal {
-      position: absolute;
-      background: var(--gp-btn-base);
-      border: 3px solid var(--gp-btn-border);
-      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
-      cursor: pointer;
-      transition: transform 0.08s, background 0.08s;
-      touch-action: none;
-      pointer-events: auto;
-    }
-
-    .dpad-petal-up {
-      width: 44%;
-      height: 48%;
-      top: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      border-radius: 42% 42% 16% 16% / 46% 46% 18% 18%;
-    }
-
-    .dpad-petal-down {
-      width: 44%;
-      height: 48%;
-      bottom: 0;
-      left: 50%;
-      transform: translateX(-50%);
-      border-radius: 16% 16% 42% 42% / 18% 18% 46% 46%;
-    }
-
-    .dpad-petal-left {
-      width: 48%;
-      height: 44%;
-      top: 50%;
-      left: 0;
-      transform: translateY(-50%);
-      border-radius: 42% 16% 16% 42% / 46% 18% 18% 46%;
-    }
-
-    .dpad-petal-right {
-      width: 48%;
-      height: 44%;
-      top: 50%;
-      right: 0;
-      transform: translateY(-50%);
-      border-radius: 16% 42% 42% 16% / 18% 46% 46% 18%;
-    }
-
-    .dpad-petal-up.active-press {
-      background: var(--gp-btn-active);
-      transform: translateX(-50%) scale(0.94);
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.7);
-    }
-    .dpad-petal-down.active-press {
-      background: var(--gp-btn-active);
-      transform: translateX(-50%) scale(0.94);
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.7);
-    }
-    .dpad-petal-left.active-press {
-      background: var(--gp-btn-active);
-      transform: translateY(-50%) scale(0.94);
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.7);
-    }
-    .dpad-petal-right.active-press {
-      background: var(--gp-btn-active);
-      transform: translateY(-50%) scale(0.94);
-      box-shadow: inset 0 2px 6px rgba(0,0,0,0.7);
-    }
-
-    /* Concentric Dual-Ring Thumbstick */
-    .concentric-stick {
-      width: clamp(110px, 35.5vmin, 178px);
-      height: clamp(110px, 35.5vmin, 178px);
-      border-radius: 50%;
-      background: var(--gp-stick-outer);
-      border: 3px solid #1c1c1e;
-      position: absolute;
-      transform: translate(-50%, -50%);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      touch-action: none;
-      box-shadow: inset 0 2px 8px rgba(0,0,0,0.8), 0 4px 12px rgba(0,0,0,0.5);
-      z-index: 5;
-      pointer-events: auto;
-    }
-
-    .concentric-stick-outer-ring {
-      position: absolute;
-      inset: 9%;
-      border-radius: 50%;
-      background: var(--gp-stick-ring);
-      border: 2px solid #202022;
-      pointer-events: none;
-    }
-
-    .concentric-stick-knob {
-      width: 46%;
-      height: 46%;
-      border-radius: 50%;
-      background: var(--gp-stick-knob);
-      border: 3px solid #2a2a2c;
-      position: absolute;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      pointer-events: none;
-      box-shadow: 0 4px 10px rgba(0,0,0,0.6);
-      transition: transform 0.05s ease-out;
-    }
-
-    .concentric-stick-knob::after {
-      content: '';
-      width: 36%;
-      height: 36%;
-      border-radius: 50%;
-      background: #404044;
-      border: 1px solid #2c2c30;
-    }
-
-    /* ===================================================== */
-    /* LAYOUT 1 POSITIONS (Asymmetrical - Exact Screenshot)  */
-    /* ===================================================== */
-    #layout1 .l1-dpad {
-      left: 20.8%;
-      top: 26.89%;
-    }
-    #layout1 .l1-btn-ls {
-      left: 5.83%;
-      top: 45.74%;
-    }
-    #layout1 .l1-stick-left {
-      left: 15.27%;
-      top: 75.25%;
-    }
-    #layout1 .l1-btn-lb {
-      left: 28.47%;
-      top: 61.97%;
-    }
-    #layout1 .l1-btn-lt {
-      left: 28.47%;
-      top: 88.20%;
-    }
-
-    #layout1 .l1-stick-right {
-      left: 79.13%;
-      top: 26.72%;
-    }
-    #layout1 .l1-btn-rs {
-      left: 94.17%;
-      top: 45.74%;
-    }
-    #layout1 .l1-btn-rb {
-      left: 72.86%;
-      top: 61.97%;
-    }
-    #layout1 .l1-btn-rt {
-      left: 72.86%;
-      top: 88.20%;
-    }
-
-    /* ABXY Diamond Cluster */
-    #layout1 .l1-btn-x {
-      left: 80.16%;
-      top: 75.08%;
-    }
-    #layout1 .l1-btn-y {
-      left: 86.06%;
-      top: 61.97%;
-    }
-    #layout1 .l1-btn-a {
-      left: 86.06%;
-      top: 88.20%;
-    }
-    #layout1 .l1-btn-b {
-      left: 91.96%;
-      top: 75.08%;
-    }
-
-    /* ===================================================== */
-    /* LAYOUT 2 POSITIONS (Symmetrical - Exact Screenshot)   */
-    /* ===================================================== */
-    #layout2 .l2-btn-lt {
-      left: 6.86%;
-      top: 13.93%;
-      width: clamp(52px, 18vmin, 88px);
-      height: clamp(52px, 18vmin, 88px);
-      font-size: clamp(16px, 5.2vmin, 26px);
-    }
-    #layout2 .l2-btn-lb {
-      left: 16.74%;
-      top: 21.48%;
-    }
-    #layout2 .l2-dpad {
-      left: 13.72%;
-      top: 57.38%;
-    }
-    #layout2 .l2-btn-ls {
-      left: 20.35%;
-      top: 88.20%;
-    }
-    #layout2 .l2-stick-left {
-      left: 33.55%;
-      top: 75.25%;
-    }
-
-    #layout2 .l2-stick-right {
-      left: 66.45%;
-      top: 75.25%;
-    }
-    #layout2 .l2-btn-rs {
-      left: 79.65%;
-      top: 88.20%;
-    }
-    #layout2 .l2-btn-x {
-      left: 80.38%;
-      top: 57.38%;
-    }
-    #layout2 .l2-btn-y {
-      left: 86.28%;
-      top: 44.26%;
-    }
-    #layout2 .l2-btn-a {
-      left: 86.28%;
-      top: 70.49%;
-    }
-    #layout2 .l2-btn-b {
-      left: 92.18%;
-      top: 57.38%;
-    }
-    #layout2 .l2-btn-rb {
-      left: 83.26%;
-      top: 21.48%;
-    }
-    #layout2 .l2-btn-rt {
-      left: 93.14%;
-      top: 13.93%;
-      width: clamp(52px, 18vmin, 88px);
-      height: clamp(52px, 18vmin, 88px);
-      font-size: clamp(16px, 5.2vmin, 26px);
-    }
-
-    /* Modal for Dynamic Button Label & Key Customization */
-    .gp-edit-modal {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.75);
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      z-index: 100000;
-      padding: 16px;
-    }
-
-    .gp-edit-modal.open {
-      display: flex;
-    }
-
-    .gp-edit-card {
-      background: #202024;
-      border: 1px solid #3a3a3e;
-      border-radius: 16px;
-      padding: 18px;
-      width: 100%;
-      max-width: 360px;
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      box-shadow: 0 16px 40px rgba(0,0,0,0.8);
-      color: #fff;
-    }
-
-    .gp-edit-card h3 {
-      margin: 0;
-      font-size: 16px;
-      font-weight: 600;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .gp-edit-card label {
-      font-size: 11px;
-      color: #8e8e93;
-      text-transform: uppercase;
-      font-weight: 600;
-    }
-
-    .gp-edit-card input, .gp-edit-card select {
-      background: #141416;
-      border: 1px solid #333336;
-      border-radius: 10px;
-      padding: 8px 12px;
-      color: #fff;
-      font-size: 13px;
-      outline: none;
-    }
-
-    .gp-edit-actions {
-      display: flex;
-      gap: 8px;
-      margin-top: 4px;
-    }
-
-    .gp-edit-actions button {
-      flex: 1;
-      padding: 9px;
-      border-radius: 10px;
-      border: none;
-      font-weight: 600;
-      font-size: 13px;
-      cursor: pointer;
-    }
-
-    .gp-btn-save { background: var(--accent); color: #fff; }
-    .gp-btn-cancel { background: #333336; color: #bbb; }
-
-    /* ==================== Keyboard View ==================== */
-    .card {
-      background: rgba(18, 19, 26, 0.96);
-      border-radius: 16px;
-      border: 1px solid var(--border);
-      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.65);
-      padding: 12px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-
-    .section-title {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--text-muted);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-
-    .section-title span.badge {
-      font-size: 10px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-    }
-
-    /* ================================================================ */
-    /* ==================== MECHANICAL KEYBOARD VIEW ================== */
-    /* ================================================================ */
-
-    #view-keyboard {
-      padding: 0;
-      margin: 0;
-      width: 100%;
-      height: 100%;
-      display: none;
-      flex-direction: column;
-      position: relative;
-      touch-action: manipulation;
-      user-select: none;
-      -webkit-user-select: none;
-      overflow: hidden;
-      background: #14151a;
-    }
-
-    #view-keyboard.active {
-      display: flex;
-    }
-
-    :fullscreen #view-keyboard,
-    :-webkit-full-screen #view-keyboard {
-      position: fixed;
-      inset: 0;
-      z-index: 99999;
-      width: 100vw;
-      height: 100dvh;
-    }
-
-    .mech-kb-toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 6px 14px;
-      background: rgba(22, 23, 30, 0.95);
-      border-bottom: 1px solid var(--border);
-      flex-shrink: 0;
-      z-index: 10;
-    }
-
-    .mech-kb-status {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-    }
-
-    .mech-sound-toggle {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      color: #d1d1d6;
-      font-size: 11px;
-      font-weight: 600;
-      cursor: pointer;
-    }
-
-    .mech-sound-toggle.active {
-      background: rgba(79, 140, 255, 0.2);
-      border-color: rgba(79, 140, 255, 0.5);
-      color: #93bbfd;
-    }
-
-    .mech-caps-indicator {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      color: #8e8e93;
-      font-size: 11px;
-      font-weight: 700;
-    }
-
-    .mech-caps-indicator.active {
-      color: #34d399;
-      border-color: rgba(52, 211, 153, 0.4);
-      background: rgba(52, 211, 153, 0.12);
-    }
-
-    .mech-caps-indicator::before {
-      content: '';
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #8e8e93;
-    }
-
-    .mech-caps-indicator.active::before {
-      background: #34d399;
-      box-shadow: 0 0 8px #34d399;
-    }
-
-    .mech-fullscreen-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 12px;
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      color: #e5e5ea;
-      font-size: 11.5px;
-      font-weight: 600;
-      cursor: pointer;
-      backdrop-filter: blur(8px);
-      -webkit-backdrop-filter: blur(8px);
-      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
-    }
-
-    .mech-fullscreen-btn:active {
-      transform: scale(0.94);
-      background: rgba(79, 140, 255, 0.3);
-      border-color: #60a5fa;
-      color: #ffffff;
-    }
-
-    .mech-fullscreen-btn.is-fullscreen {
-      background: rgba(52, 211, 153, 0.15);
-      border-color: rgba(52, 211, 153, 0.4);
-      color: #34d399;
-    }
-
-    /* Mechanical Keyboard Chassis */
-    .mech-kb-scroll-wrap {
-      flex: 1;
-      width: 100%;
-      height: 100%;
-      overflow-x: auto;
-      overflow-y: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 8px;
-      box-sizing: border-box;
-    }
-
-    .mech-kb-chassis {
-      display: flex;
-      gap: 12px;
-      background: linear-gradient(180deg, #e3e5ea 0%, #cbd0da 100%);
-      border: 3px solid #b2b6c2;
-      border-radius: 16px;
-      padding: 10px;
-      box-shadow: 
-        0 14px 28px rgba(0, 0, 0, 0.6),
-        inset 0 1px 1px rgba(255, 255, 255, 0.8),
-        inset 0 -2px 4px rgba(0, 0, 0, 0.2);
-      max-width: 100%;
-      box-sizing: border-box;
-      touch-action: none;
-    }
-
-    .mech-main-deck {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      flex: 1;
-      min-width: 600px;
-    }
-
-    .mech-nav-deck {
-      display: flex;
-      flex-direction: column;
-      gap: 5px;
-      width: 135px;
-      flex-shrink: 0;
-    }
-
-    .mech-row {
-      display: flex;
-      gap: 4px;
-      width: 100%;
-      align-items: stretch;
-    }
-
-    /* Mechanical Keycap 3D Design */
-    .mech-key {
-      flex: 1;
-      height: clamp(34px, 5.8vmin, 44px);
-      min-width: 0;
-      background: linear-gradient(180deg, #ffffff 0%, #edf0f5 100%);
-      border: 1px solid #c2c6d2;
-      border-radius: 6px;
-      color: #1a1a1e;
-      font-weight: 700;
-      font-size: clamp(10px, 1.9vmin, 13px);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      position: relative;
-      user-select: none;
-      -webkit-user-select: none;
-      box-shadow: 
-        0 3px 0 #9ea2af,
-        0 4px 6px rgba(0, 0, 0, 0.18);
-      transition: transform 0.05s ease, box-shadow 0.05s ease, background 0.05s ease;
-      touch-action: none;
-      padding: 0 3px;
-      text-align: center;
-    }
-
-    .mech-key span.sub-legend {
-      font-size: 8.5px;
-      opacity: 0.65;
-      line-height: 1;
-      margin-bottom: 1px;
-    }
-
-    .mech-key span.main-legend {
-      line-height: 1.1;
-    }
-
-    /* Tactile Depression Physics */
-    .mech-key.active-press, .mech-key:active {
-      transform: translateY(2.5px);
-      box-shadow: 
-        0 0.5px 0 #9ea2af,
-        inset 0 2px 4px rgba(0, 0, 0, 0.16);
-      background: #e2e5eb;
-      color: #000000;
-    }
-
-    .mech-key.latched {
-      background: #d8ecff;
-      border-color: #60a5fa;
-      color: #1d4ed8;
-      box-shadow: 
-        0 1px 0 #3b82f6,
-        inset 0 2px 4px rgba(59, 130, 246, 0.25);
-      transform: translateY(1.5px);
-    }
-
-    /* Functional Key Sizes */
-    .w-1-25 { flex: 1.25; }
-    .w-1-5  { flex: 1.5; }
-    .w-1-75 { flex: 1.75; }
-    .w-2    { flex: 2; }
-    .w-2-25 { flex: 2.25; }
-    .w-2-75 { flex: 2.75; }
-    .w-space { flex: 6.25; }
-
-    .mech-gap-f {
-      width: 10px;
-      flex-shrink: 0;
-    }
-
-    .mech-nav-spacer {
-      height: clamp(34px, 5.8vmin, 44px);
-      width: 100%;
-    }
-
-    /* Accent Keys */
-    .mech-key.k-esc {
-      color: #dc2626;
-    }
-    .mech-key.k-enter {
-      color: #2563eb;
-    }
-
-    /* ==================== Media View ==================== */
-    .media-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 8px;
-    }
-
-    .media-btn {
-      padding: 12px 6px;
-      border-radius: 14px;
-      border: 1px solid rgba(255, 255, 255, 0.06);
-      background: #1c1d28;
-      color: var(--text-main);
-      font-size: 13px;
-      text-align: center;
-      cursor: pointer;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 4px;
-    }
-
-    .media-btn.primary {
-      background: var(--accent);
-      color: white;
-      border: none;
-      box-shadow: 0 4px 14px rgba(79, 140, 255, 0.45);
-    }
-
-    .media-btn:active {
-      transform: scale(0.96);
-      filter: brightness(1.15);
-    }
-
-    .hint {
-      font-size: 10px;
-      opacity: 0.7;
-    }
-
-    @media (min-width: 700px) {
-      .content {
-        max-width: 540px;
-        margin: 0 auto;
-        width: 100%;
-      }
-    }
-  </style>
 </head>
 <body>
-  <div class="app">
-    <!-- Header -->
-    <div class="header">
-      <div class="app-title">
-        <span class="logo-dot"></span>
-        Remote Trackpad Pro
-      </div>
-      <div id="status">Connecting...</div>
-    </div>
+  <!-- Native-Minimal Splash Screen (Logo Only) -->
+  <div id="splashOverlay" class="splash-overlay" aria-hidden="true">
+    <img src="/static/images/app-logo.png" alt="Remote Mouse" class="splash-logo" />
+  </div>
 
-    <!-- Tabs -->
-    <div class="tabs">
-      <button class="tab-btn active" data-view="touchpad">Trackpad</button>
-      <button class="tab-btn" data-view="gamepad">Gamepad</button>
-      <button class="tab-btn" data-view="keyboard">Keyboard</button>
-      <button class="tab-btn" data-view="media">Media</button>
-    </div>
-
-    <!-- Views -->
-    <div class="content">
-      <!-- MacBook Trackpad View -->
-      <div id="view-touchpad" class="view active">
-        <!-- Toolbar -->
-        <div class="trackpad-toolbar">
-          <div class="toolbar-left">
-            <span class="toolbar-label">Speed</span>
-            <input id="speedSlider" class="speed-slider" type="range" min="0.5" max="3.5" step="0.1" value="1.5" />
-            <span id="speedLabel" class="speed-value">1.5×</span>
+  <div class="app-shell">
+    <!-- ==================== 1. HOME HUB ==================== -->
+    <section id="screen-hub" class="screen active">
+      <div class="hub-scroll">
+        <!-- Top App Branding Bar -->
+        <header class="top-bar">
+          <div class="brand-row">
+            <div class="brand-logo-wrap">
+              <img src="/static/images/app-logo.png" alt="Remote Mouse" />
+            </div>
+            <span class="brand-title">Remote Mouse</span>
+            <span class="pro-badge">PRO</span>
           </div>
-          <button class="trackpad-fullscreen-btn" id="trackpadFullscreenBtn" title="Toggle Fullscreen">
-            <svg class="fs-icon-enter" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-            </svg>
-            <svg class="fs-icon-exit" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
-              <path d="M4 14h6v6m10-10h-6V4m0 6 7-7M3 21l7-7"></path>
-            </svg>
-            <span>Fullscreen</span>
-          </button>
-        </div>
+        </header>
 
-        <!-- Monolithic Glass Trackpad Surface -->
-        <div class="mac-trackpad-frame" id="macTrackpad">
-          <div class="trackpad-motion-zone" id="motionZone">
-            <div class="trackpad-center-mark"></div>
-            <div id="dragPill" class="drag-pill">DRAGGING</div>
+        <!-- Hero Connection Card -->
+        <div id="heroCard" class="hero-card">
+          <div class="hero-main">
+            <div class="hero-header-row">
+              <div class="hero-status-left">
+                <span id="heroStatusDot" class="status-dot connecting"></span>
+                <span id="heroStatusText" class="hero-status-text">CONNECTING...</span>
+              </div>
+              <span id="latencyPill" class="latency-pill hidden">--ms</span>
+            </div>
+            <div class="hero-body">
+              <div id="heroServerTitle" class="hero-server-title">{{ server_name }}</div>
+              <div id="heroServerSub" class="hero-server-sub">{{ server_ip }}:{{ server_port }}</div>
+            </div>
           </div>
-
-          <!-- Integrated Bottom Click Bar -->
-          <div class="trackpad-click-strip">
-            <div class="click-divider"></div>
-            
-            <div class="click-zone" id="leftClickZone">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="6" y="3" width="12" height="18" rx="6"></rect>
-                <path d="M6 9h6"></path>
-                <path d="M12 3v6"></path>
+          <div class="hero-footer">
+            <button id="heroReconnectBtn" class="hero-action-btn" type="button">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
               </svg>
-              <span>Left Click</span>
-            </div>
-
-            <div class="click-zone" id="rightClickZone">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <rect x="6" y="3" width="12" height="18" rx="6"></rect>
-                <path d="M12 9h6"></path>
-                <path d="M12 3v6"></path>
-              </svg>
-              <span>Right Click</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Gesture Guide Footer -->
-        <div class="trackpad-guide-bar">
-          <span class="guide-item">1-Finger: Move / Tap</span>
-          <span class="guide-sep">•</span>
-          <span class="guide-item">2-Finger: Scroll / Right-Click</span>
-          <span class="guide-sep">•</span>
-          <span class="guide-item">Bottom: Click Zones</span>
-        </div>
-      </div>
-
-      <!-- ================================================================ -->
-      <!-- ==================== GAMEPAD SCREENSHOT VIEW =================== -->
-      <!-- ================================================================ -->
-      <div id="view-gamepad" class="view">
-        <div class="gamepad-fullscreen-canvas" id="gpCanvas">
-          <!-- Top Row: Layout 1 dot, Layout 2 dot, Connection Beacon, Fullscreen Button -->
-          <div class="gp-top-row">
-            <div class="gp-top-side left"></div>
-
-            <div class="gp-top-center">
-              <button class="gp-dot-toggle active" id="dotLayout1" title="Layout 1 (Asymmetric)"></button>
-              <button class="gp-dot-toggle" id="dotLayout2" title="Layout 2 (Symmetric)"></button>
-              <div class="gp-wifi-beacon" id="gpWifiBeacon" title="Connection status">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                  <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
-                  <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
-                  <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
-                  <line x1="12" y1="20" x2="12.01" y2="20"></line>
-                </svg>
-              </div>
-            </div>
-
-            <div class="gp-top-side right">
-              <button class="gp-fullscreen-btn" id="gpFullscreenBtn" title="Toggle Fullscreen">
-                <svg class="fs-icon-enter" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-                </svg>
-                <svg class="fs-icon-exit" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
-                  <path d="M4 14h6v6m10-10h-6V4m0 6 7-7M3 21l7-7"></path>
-                </svg>
-                <span>Fullscreen</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Viewport containing both layouts -->
-          <div class="gp-layout-viewport">
-            <!-- ==================== LAYOUT 1 (Asymmetric - Screenshot 1) ==================== -->
-            <div class="gp-layout-stage active" id="layout1">
-              <!-- Left Wing -->
-              <div class="gp-wing-left">
-                <!-- Clover Petal D-Pad (Top) -->
-                <div class="clover-dpad l1-dpad">
-                  <div class="dpad-petal dpad-petal-up" data-control="dpad_up"></div>
-                  <div class="dpad-petal dpad-petal-left" data-control="dpad_left"></div>
-                  <div class="dpad-petal dpad-petal-right" data-control="dpad_right"></div>
-                  <div class="dpad-petal dpad-petal-down" data-control="dpad_down"></div>
-                </div>
-
-                <!-- LS Button (Left) -->
-                <div class="gp-round-btn l1-btn-ls" data-control="ls"><span class="label-text">LS</span></div>
-
-                <!-- Concentric Left Stick (Bottom) -->
-                <div class="concentric-stick l1-stick-left" id="l1StickLeft">
-                  <div class="concentric-stick-outer-ring"></div>
-                  <div class="concentric-stick-knob" id="l1KnobLeft"></div>
-                </div>
-
-                <!-- LB & LT Buttons (Right of stick) -->
-                <div class="gp-round-btn l1-btn-lb" data-control="lb"><span class="label-text">LB</span></div>
-                <div class="gp-round-btn l1-btn-lt" data-control="lt"><span class="label-text">LT</span></div>
-              </div>
-
-              <!-- Center Console -->
-              <div class="gp-wing-center">
-                <div class="gp-center-nav-buttons">
-                  <button class="gp-nav-circle-btn" data-control="select" id="gpNavBack" title="Back / Select">
-                    <svg viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
-                  </button>
-                  <button class="gp-nav-circle-btn" id="gpNavGyro" title="Gyro Sensor Steering">
-                    <svg viewBox="0 0 24 24"><path d="M16 1H8C6.34 1 5 2.34 5 4v16c0 1.66 1.34 3 3 3h8c1.66 0 3-1.34 3-3V4c0-1.66-1.34-3-3-3zm1 18c0 .55-.45 1-1 1H8c-.55 0-1-.45-1-1V5c0-.55.45-1 1-1h8c.55 0 1 .45 1 1v14z"/><circle cx="12" cy="12" r="2"/></svg>
-                  </button>
-                  <button class="gp-nav-circle-btn" data-control="start" id="gpNavPlay" title="Play / Start">
-                    <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                  </button>
-                </div>
-
-                <!-- Status Pill Badge -->
-                <div class="gp-status-pill" id="gpStatusPill" title="Tap to switch label modes">Unlinked</div>
-              </div>
-
-              <!-- Right Wing -->
-              <div class="gp-wing-right">
-                <!-- Concentric Right Stick (Top) -->
-                <div class="concentric-stick l1-stick-right" id="l1StickRight">
-                  <div class="concentric-stick-outer-ring"></div>
-                  <div class="concentric-stick-knob" id="l1KnobRight"></div>
-                </div>
-
-                <!-- RS Button (Right of stick) -->
-                <div class="gp-round-btn l1-btn-rs" data-control="rs"><span class="label-text">RS</span></div>
-
-                <!-- RB & RT Buttons (Left of ABXY) -->
-                <div class="gp-round-btn l1-btn-rb" data-control="rb"><span class="label-text">RB</span></div>
-                <div class="gp-round-btn l1-btn-rt" data-control="rt"><span class="label-text">RT</span></div>
-
-                <!-- ABXY Diamond (Bottom) -->
-                <div class="gp-round-btn l1-btn-y" data-control="btn_y"><span class="label-text">Y</span></div>
-                <div class="gp-round-btn l1-btn-x" data-control="btn_x"><span class="label-text">X</span></div>
-                <div class="gp-round-btn l1-btn-b" data-control="btn_b"><span class="label-text">B</span></div>
-                <div class="gp-round-btn l1-btn-a" data-control="btn_a"><span class="label-text">A</span></div>
-              </div>
-            </div>
-
-            <!-- ==================== LAYOUT 2 (Symmetrical - Screenshot 2) ==================== -->
-            <div class="gp-layout-stage" id="layout2">
-              <!-- Left Wing -->
-              <div class="gp-wing-left">
-                <!-- LT & LB at Top Left -->
-                <div class="gp-round-btn l2-btn-lt" data-control="lt"><span class="label-text">LT</span></div>
-                <div class="gp-round-btn l2-btn-lb" data-control="lb"><span class="label-text">LB</span></div>
-
-                <!-- Clover Petal D-Pad (Middle) -->
-                <div class="clover-dpad l2-dpad">
-                  <div class="dpad-petal dpad-petal-up" data-control="dpad_up"></div>
-                  <div class="dpad-petal dpad-petal-left" data-control="dpad_left"></div>
-                  <div class="dpad-petal dpad-petal-right" data-control="dpad_right"></div>
-                  <div class="dpad-petal dpad-petal-down" data-control="dpad_down"></div>
-                </div>
-
-                <!-- LS Button (Bottom Left) -->
-                <div class="gp-round-btn l2-btn-ls" data-control="ls"><span class="label-text">LS</span></div>
-
-                <!-- Concentric Left Stick (Bottom Right) -->
-                <div class="concentric-stick l2-stick-left" id="l2StickLeft">
-                  <div class="concentric-stick-outer-ring"></div>
-                  <div class="concentric-stick-knob" id="l2KnobLeft"></div>
-                </div>
-              </div>
-
-              <!-- Center Console (Re-used) -->
-              <div class="gp-wing-center">
-                <div class="gp-center-nav-buttons">
-                  <button class="gp-nav-circle-btn" data-control="select">
-                    <svg viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z"/></svg>
-                  </button>
-                  <button class="gp-nav-circle-btn" id="gpNavGyro2">
-                    <svg viewBox="0 0 24 24"><path d="M16 1H8C6.34 1 5 2.34 5 4v16c0 1.66 1.34 3 3 3h8c1.66 0 3-1.34 3-3V4c0-1.66-1.34-3-3-3zm1 18c0 .55-.45 1-1 1H8c-.55 0-1-.45-1-1V5c0-.55.45-1 1-1h8c.55 0 1 .45 1 1v14z"/><circle cx="12" cy="12" r="2"/></svg>
-                  </button>
-                  <button class="gp-nav-circle-btn" data-control="start">
-                    <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
-                  </button>
-                </div>
-                <div class="gp-status-pill gp-status-pill-sync">Unlinked</div>
-              </div>
-
-              <!-- Right Wing -->
-              <div class="gp-wing-right">
-                <!-- RT & RB at Top Right -->
-                <div class="gp-round-btn l2-btn-rt" data-control="rt"><span class="label-text">RT</span></div>
-                <div class="gp-round-btn l2-btn-rb" data-control="rb"><span class="label-text">RB</span></div>
-
-                <!-- ABXY Diamond (Middle) -->
-                <div class="gp-round-btn l2-btn-y" data-control="btn_y"><span class="label-text">Y</span></div>
-                <div class="gp-round-btn l2-btn-x" data-control="btn_x"><span class="label-text">X</span></div>
-                <div class="gp-round-btn l2-btn-b" data-control="btn_b"><span class="label-text">B</span></div>
-                <div class="gp-round-btn l2-btn-a" data-control="btn_a"><span class="label-text">A</span></div>
-
-                <!-- RS Button (Bottom Right) -->
-                <div class="gp-round-btn l2-btn-rs" data-control="rs"><span class="label-text">RS</span></div>
-
-                <!-- Concentric Right Stick (Bottom Left) -->
-                <div class="concentric-stick l2-stick-right" id="l2StickRight">
-                  <div class="concentric-stick-outer-ring"></div>
-                  <div class="concentric-stick-knob" id="l2KnobRight"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Inline Button Customization Modal -->
-        <div class="gp-edit-modal" id="gpEditModal">
-          <div class="gp-edit-card">
-            <h3>Customize Button <span id="editBtnIdBadge" style="opacity:0.6; font-size:12px;"></span></h3>
-            
-            <label>Button Display Text</label>
-            <input type="text" id="editBtnLabelInput" maxlength="6" placeholder="e.g. A, FIRE, JUMP" />
-
-            <label>Assigned PC Key / Action</label>
-            <select id="editBtnKeySelect">
-              <option value="space">Space (Jump)</option>
-              <option value="mouse_left">Left Click (Fire / Attack)</option>
-              <option value="mouse_right">Right Click (Aim)</option>
-              <option value="shift">Shift (Sprint / Run)</option>
-              <option value="ctrl">Ctrl (Crouch / Walk)</option>
-              <option value="alt">Alt (Dodge / Roll)</option>
-              <option value="tab">Tab (Scoreboard / Map)</option>
-              <option value="esc">Esc (Pause / Menu)</option>
-              <option value="enter">Enter</option>
-              <option value="e">E (Interact / Use)</option>
-              <option value="r">R (Reload)</option>
-              <option value="f">F (Melee / Action)</option>
-              <option value="q">Q (Skill / Grenade)</option>
-              <option value="c">C (Crouch / Slide)</option>
-              <option value="v">V (Melee)</option>
-              <option value="z">Z (Prone / Ability)</option>
-              <option value="x">X (Special)</option>
-              <option value="n">N (Nitro)</option>
-              <option value="1">1 (Weapon 1)</option>
-              <option value="2">2 (Weapon 2)</option>
-              <option value="3">3 (Weapon 3)</option>
-              <option value="4">4 (Weapon 4)</option>
-              <option value="up">Arrow Up</option>
-              <option value="down">Arrow Down</option>
-              <option value="left">Arrow Left</option>
-              <option value="right">Arrow Right</option>
-            </select>
-
-            <div class="gp-edit-actions">
-              <button class="gp-btn-save" id="btnSaveMapping">Save</button>
-              <button class="gp-btn-cancel" id="btnCancelMapping">Cancel</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ================================================================ -->
-      <!-- ==================== MECHANICAL KEYBOARD VIEW ================== -->
-      <!-- ================================================================ -->
-      <div id="view-keyboard" class="view">
-        <!-- Mechanical Keyboard Top Toolbar -->
-        <div class="mech-kb-toolbar">
-          <div class="mech-kb-status">
-            <button class="mech-sound-toggle active" id="mechSoundToggle" title="Toggle Mechanical Switch Sound">
-              🔊 Click Sound: ON
+              <span>Reconnect</span>
             </button>
-            <div class="mech-caps-indicator" id="mechCapsIndicator">CAPS</div>
           </div>
+        </div>
 
-          <button class="mech-fullscreen-btn" id="mechFullscreenBtn" title="Toggle Fullscreen">
-            <svg class="fs-icon-enter" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
-            </svg>
-            <svg class="fs-icon-exit" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:none;">
-              <path d="M4 14h6v6m10-10h-6V4m0 6 7-7M3 21l7-7"></path>
-            </svg>
-            <span>Fullscreen</span>
+        <!-- Section Header -->
+        <div class="section-header">
+          <h2 class="section-title">Control Decks</h2>
+          <p class="section-subtitle">Select a surface to pilot your PC</p>
+        </div>
+
+        <!-- Adaptive Bento Grid -->
+        <div class="bento-grid">
+          <button class="bento-card" data-open-deck="touchpad" type="button">
+            <div class="bento-icon-box">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="4" />
+                <path d="M12 15v6M3 15h18" />
+              </svg>
+            </div>
+            <div class="bento-title">Touchpad</div>
+            <div class="bento-desc">Precision cursor, scroll &amp; quick keyboard toggle</div>
+            <span class="bento-pill">Socket.IO</span>
+          </button>
+
+          <button class="bento-card" data-open-deck="keyboard" type="button">
+            <div class="bento-icon-box">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="5" width="20" height="14" rx="3" />
+                <path d="M6 9h1M10 9h1M14 9h1M18 9h1M6 13h1M10 13h4M17 13h1" />
+              </svg>
+            </div>
+            <div class="bento-title">Keyboard</div>
+            <div class="bento-desc">Full QWERTY deck with modifiers &amp; trackpad</div>
+            <span class="bento-pill">Gboard Style</span>
+          </button>
+
+          <button class="bento-card" data-open-deck="gamepad" type="button">
+            <div class="bento-icon-box">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2" y="6" width="20" height="12" rx="6" />
+                <path d="M6 12h4M8 10v4M15 11h.01M17 13h.01" />
+              </svg>
+            </div>
+            <div class="bento-title">Gamepad</div>
+            <div class="bento-desc">Customizable layouts, sticks, combat &amp; racing</div>
+            <span class="bento-pill">Pro Studio</span>
+          </button>
+
+          <button class="bento-card" data-open-deck="media" type="button">
+            <div class="bento-icon-box">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M11 5L6 9H2v6h4l5 4V5zM19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+            </div>
+            <div class="bento-title">Media</div>
+            <div class="bento-desc">Volume controls, playback &amp; instant mute</div>
+            <span class="bento-pill">Playback</span>
+          </button>
+
+          <button class="bento-card" data-open-deck="presentation" type="button">
+            <div class="bento-icon-box">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="18" height="12" rx="2" />
+                <path d="M7 21l5-6 5 6M12 15v6M9 9l3 3 3-3" />
+              </svg>
+            </div>
+            <div class="bento-title">Presentation</div>
+            <div class="bento-desc">Rehearsal timer, slideshow &amp; slide keys</div>
+            <span class="bento-pill">Slides</span>
+          </button>
+
+          <button class="bento-card" data-open-deck="macros" type="button">
+            <div class="bento-icon-box">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="4" width="6" height="6" rx="1.5" />
+                <rect x="14" y="4" width="6" height="6" rx="1.5" />
+                <rect x="4" y="14" width="6" height="6" rx="1.5" />
+                <rect x="14" y="14" width="6" height="6" rx="1.5" />
+              </svg>
+            </div>
+            <div class="bento-title">Macros</div>
+            <div class="bento-desc">Windows, Browser, Editing &amp; System shortcuts</div>
+            <span class="bento-pill">Shortcuts</span>
           </button>
         </div>
 
-        <!-- Scrollable Keyboard Canvas -->
-        <div class="mech-kb-scroll-wrap" id="mechKbWrap">
-          <div class="mech-kb-chassis">
-            <!-- Left: Main Alpha-Numeric Deck -->
-            <div class="mech-main-deck">
-              <!-- Row 0: Function Keys -->
-              <div class="mech-row">
-                <div class="mech-key k-esc" data-key="esc">Esc</div>
-                <div class="mech-gap-f"></div>
-                <div class="mech-key" data-key="f1">F1</div>
-                <div class="mech-key" data-key="f2">F2</div>
-                <div class="mech-key" data-key="f3">F3</div>
-                <div class="mech-key" data-key="f4">F4</div>
-                <div class="mech-gap-f"></div>
-                <div class="mech-key" data-key="f5">F5</div>
-                <div class="mech-key" data-key="f6">F6</div>
-                <div class="mech-key" data-key="f7">F7</div>
-                <div class="mech-key" data-key="f8">F8</div>
-                <div class="mech-gap-f"></div>
-                <div class="mech-key" data-key="f9">F9</div>
-                <div class="mech-key" data-key="f10">F10</div>
-                <div class="mech-key" data-key="f11">F11</div>
-                <div class="mech-key" data-key="f12">F12</div>
-              </div>
-
-              <!-- Row 1: Numbers & Symbols -->
-              <div class="mech-row">
-                <div class="mech-key" data-char="`" data-shift="~"><span class="sub-legend">~</span><span class="main-legend">`</span></div>
-                <div class="mech-key" data-char="1" data-shift="!"><span class="sub-legend">!</span><span class="main-legend">1</span></div>
-                <div class="mech-key" data-char="2" data-shift="@"><span class="sub-legend">@</span><span class="main-legend">2</span></div>
-                <div class="mech-key" data-char="3" data-shift="#"><span class="sub-legend">#</span><span class="main-legend">3</span></div>
-                <div class="mech-key" data-char="4" data-shift="$"><span class="sub-legend">$</span><span class="main-legend">4</span></div>
-                <div class="mech-key" data-char="5" data-shift="%"><span class="sub-legend">%</span><span class="main-legend">5</span></div>
-                <div class="mech-key" data-char="6" data-shift="^"><span class="sub-legend">^</span><span class="main-legend">6</span></div>
-                <div class="mech-key" data-char="7" data-shift="&amp;"><span class="sub-legend">&amp;</span><span class="main-legend">7</span></div>
-                <div class="mech-key" data-char="8" data-shift="*"><span class="sub-legend">*</span><span class="main-legend">8</span></div>
-                <div class="mech-key" data-char="9" data-shift="("><span class="sub-legend">(</span><span class="main-legend">9</span></div>
-                <div class="mech-key" data-char="0" data-shift=")"><span class="sub-legend">)</span><span class="main-legend">0</span></div>
-                <div class="mech-key" data-char="-" data-shift="_"><span class="sub-legend">_</span><span class="main-legend">-</span></div>
-                <div class="mech-key" data-char="=" data-shift="+"><span class="sub-legend">+</span><span class="main-legend">=</span></div>
-                <div class="mech-key w-2" data-key="backspace">Backspace ⌫</div>
-              </div>
-
-              <!-- Row 2: QWERTY -->
-              <div class="mech-row">
-                <div class="mech-key w-1-5" data-key="tab">Tab ⇥</div>
-                <div class="mech-key char-key" data-char="q" data-shift="Q">Q</div>
-                <div class="mech-key char-key" data-char="w" data-shift="W">W</div>
-                <div class="mech-key char-key" data-char="e" data-shift="E">E</div>
-                <div class="mech-key char-key" data-char="r" data-shift="R">R</div>
-                <div class="mech-key char-key" data-char="t" data-shift="T">T</div>
-                <div class="mech-key char-key" data-char="y" data-shift="Y">Y</div>
-                <div class="mech-key char-key" data-char="u" data-shift="U">U</div>
-                <div class="mech-key char-key" data-char="i" data-shift="I">I</div>
-                <div class="mech-key char-key" data-char="o" data-shift="O">O</div>
-                <div class="mech-key char-key" data-char="p" data-shift="P">P</div>
-                <div class="mech-key" data-char="[" data-shift="{"><span class="sub-legend">{</span><span class="main-legend">[</span></div>
-                <div class="mech-key" data-char="]" data-shift="}"><span class="sub-legend">}</span><span class="main-legend">]</span></div>
-                <div class="mech-key w-1-25" data-char="\" data-shift="|"><span class="sub-legend">|</span><span class="main-legend">\</span></div>
-              </div>
-
-              <!-- Row 3: Home Row -->
-              <div class="mech-row">
-                <div class="mech-key w-1-75" data-key="caps_lock" id="keyCapsLock">Caps Lock</div>
-                <div class="mech-key char-key" data-char="a" data-shift="A">A</div>
-                <div class="mech-key char-key" data-char="s" data-shift="S">S</div>
-                <div class="mech-key char-key" data-char="d" data-shift="D">D</div>
-                <div class="mech-key char-key" data-char="f" data-shift="F">F</div>
-                <div class="mech-key char-key" data-char="g" data-shift="G">G</div>
-                <div class="mech-key char-key" data-char="h" data-shift="H">H</div>
-                <div class="mech-key char-key" data-char="j" data-shift="J">J</div>
-                <div class="mech-key char-key" data-char="k" data-shift="K">K</div>
-                <div class="mech-key char-key" data-char="l" data-shift="L">L</div>
-                <div class="mech-key" data-char=";" data-shift=":"><span class="sub-legend">:</span><span class="main-legend">;</span></div>
-                <div class="mech-key" data-char="'" data-shift="&quot;"><span class="sub-legend">"</span><span class="main-legend">'</span></div>
-                <div class="mech-key w-2-25 k-enter" data-key="enter">Enter ↵</div>
-              </div>
-
-              <!-- Row 4: Shift Row -->
-              <div class="mech-row">
-                <div class="mech-key w-2-25" data-modifier="shift" id="keyShiftL">⇧ Shift</div>
-                <div class="mech-key char-key" data-char="z" data-shift="Z">Z</div>
-                <div class="mech-key char-key" data-char="x" data-shift="X">X</div>
-                <div class="mech-key char-key" data-char="c" data-shift="C">C</div>
-                <div class="mech-key char-key" data-char="v" data-shift="V">V</div>
-                <div class="mech-key char-key" data-char="b" data-shift="B">B</div>
-                <div class="mech-key char-key" data-char="n" data-shift="N">N</div>
-                <div class="mech-key char-key" data-char="m" data-shift="M">M</div>
-                <div class="mech-key" data-char="," data-shift="&lt;"><span class="sub-legend">&lt;</span><span class="main-legend">,</span></div>
-                <div class="mech-key" data-char="." data-shift="&gt;"><span class="sub-legend">&gt;</span><span class="main-legend">.</span></div>
-                <div class="mech-key" data-char="/" data-shift="?"><span class="sub-legend">?</span><span class="main-legend">/</span></div>
-                <div class="mech-key w-2-75" data-modifier="shift" id="keyShiftR">⇧ Shift</div>
-              </div>
-
-              <!-- Row 5: Bottom Space Row -->
-              <div class="mech-row">
-                <div class="mech-key w-1-25" data-modifier="ctrl" id="keyCtrlL">Ctrl</div>
-                <div class="mech-key w-1-25" data-key="cmd">Win</div>
-                <div class="mech-key w-1-25" data-modifier="alt" id="keyAltL">Alt</div>
-                <div class="mech-key w-space" data-key="space" id="keySpace">Space</div>
-                <div class="mech-key w-1-25" data-modifier="alt" id="keyAltR">Alt</div>
-                <div class="mech-key w-1-25" data-key="fn">Fn</div>
-                <div class="mech-key w-1-25" data-modifier="ctrl" id="keyCtrlR">Ctrl</div>
-              </div>
-            </div>
-
-            <!-- Right: Nav & Arrow Deck -->
-            <div class="mech-nav-deck">
-              <!-- Row 0: Top Nav -->
-              <div class="mech-row">
-                <div class="mech-key" data-key="print_screen">PrtSc</div>
-                <div class="mech-key" data-key="scroll_lock">ScrLk</div>
-                <div class="mech-key" data-key="pause">Pause</div>
-              </div>
-
-              <!-- Row 1: Insert, Home, PgUp -->
-              <div class="mech-row">
-                <div class="mech-key" data-key="insert">Ins</div>
-                <div class="mech-key" data-key="home">Home</div>
-                <div class="mech-key" data-key="page_up">PgUp</div>
-              </div>
-
-              <!-- Row 2: Delete, End, PgDn -->
-              <div class="mech-row">
-                <div class="mech-key" data-key="delete">Del</div>
-                <div class="mech-key" data-key="end">End</div>
-                <div class="mech-key" data-key="page_down">PgDn</div>
-              </div>
-
-              <!-- Row 3: Spacer -->
-              <div class="mech-row">
-                <div class="mech-nav-spacer"></div>
-              </div>
-
-              <!-- Row 4: Arrow Up -->
-              <div class="mech-row">
-                <div style="flex:1;"></div>
-                <div class="mech-key" data-key="up">↑</div>
-                <div style="flex:1;"></div>
-              </div>
-
-              <!-- Row 5: Arrows Left, Down, Right -->
-              <div class="mech-row">
-                <div class="mech-key" data-key="left">←</div>
-                <div class="mech-key" data-key="down">↓</div>
-                <div class="mech-key" data-key="right">→</div>
-              </div>
-            </div>
+        <!-- Quick System Tools Strip -->
+        <div class="quick-tools-card">
+          <div class="section-kicker">Quick System Tools</div>
+          <div class="quick-tools-row">
+            <button class="quick-tile" data-shortcut="win+l" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="5" y="11" width="14" height="10" rx="2" />
+                <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+              </svg>
+              <span>Lock PC</span>
+            </button>
+            <button class="quick-tile" data-shortcut="win+d" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="12" rx="2" />
+                <path d="M8 20h8M12 16v4" />
+              </svg>
+              <span>Desktop</span>
+            </button>
+            <button class="quick-tile" data-shortcut="win+tab" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="3" width="8" height="8" rx="1.5" />
+                <rect x="13" y="3" width="8" height="8" rx="1.5" />
+                <rect x="3" y="13" width="8" height="8" rx="1.5" />
+                <rect x="13" y="13" width="8" height="8" rx="1.5" />
+              </svg>
+              <span>Tasks</span>
+            </button>
+            <button class="quick-tile" data-tap-key="media_volume_mute" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6" />
+              </svg>
+              <span>Mute</span>
+            </button>
           </div>
         </div>
       </div>
+    </section>
 
-      <!-- Media View -->
-      <div id="view-media" class="view">
-        <div class="card">
-          <div class="section-title">
-            <span>Media controls</span>
-            <span class="badge">System</span>
+    <!-- ==================== 2. SETTINGS ==================== -->
+    <section id="screen-settings" class="screen">
+      <div class="settings-scroll">
+        <header class="top-bar">
+          <div class="brand-row">
+            <span class="brand-title">Settings</span>
           </div>
-          <div class="media-grid">
-            <button class="media-btn" data-key="media_previous">⏮ Prev</button>
-            <button class="media-btn primary" data-key="media_play_pause">⏯ Play/Pause</button>
-            <button class="media-btn" data-key="media_next">⏭ Next</button>
+        </header>
 
-            <button class="media-btn" data-key="media_volume_down">🔉 Vol -</button>
-            <button class="media-btn" data-key="media_volume_mute">🔇 Mute</button>
-            <button class="media-btn" data-key="media_volume_up">🔊 Vol +</button>
+        <div class="settings-card">
+          <div class="section-kicker">Appearance</div>
+          <div class="setting-row">
+            <div class="setting-label-wrap">
+              <div class="setting-label">Theme Mode</div>
+              <div class="setting-sub">Defaults to device system theme</div>
+            </div>
+            <div class="segmented-pills" id="themeSegmented">
+              <button class="seg-pill" data-theme-val="system" type="button">System</button>
+              <button class="seg-pill" data-theme-val="dark" type="button">Dark</button>
+              <button class="seg-pill" data-theme-val="light" type="button">Light</button>
+            </div>
           </div>
-          <div class="hint" style="margin-top:6px;">
-            Media keys behavior can vary depending on OS and active desktop application.
+        </div>
+
+        <div class="settings-card">
+          <div class="section-kicker">Audio &amp; Haptics</div>
+          <div class="setting-row">
+            <div class="setting-label-wrap">
+              <div class="setting-label">Mouse Click Sounds</div>
+              <div class="setting-sub">Tactile audio on trackpad taps &amp; clicks</div>
+            </div>
+            <button id="toggleMouseSound" class="switch" type="button" aria-label="Mouse Click Sounds"></button>
           </div>
+          <div class="setting-row">
+            <div class="setting-label-wrap">
+              <div class="setting-label">Keyboard Click Sounds</div>
+              <div class="setting-sub">Mechanical key audio on keystrokes</div>
+            </div>
+            <button id="toggleKeyboardSound" class="switch on" type="button" aria-label="Keyboard Click Sounds"></button>
+          </div>
+          <div class="setting-row">
+            <div class="setting-label-wrap">
+              <div class="setting-label">Vibration Feedback</div>
+              <div class="setting-sub">Subtle haptic pulse on supported browsers</div>
+            </div>
+            <button id="toggleHaptics" class="switch on" type="button" aria-label="Vibration Feedback"></button>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="section-kicker">Trackpad Tuning</div>
+          <div class="setting-row">
+            <div class="setting-label-wrap">
+              <div class="setting-label">Cursor Sensitivity</div>
+              <div class="setting-sub"><span id="sensVal" class="mono">1.4x</span></div>
+            </div>
+            <input id="sensSlider" type="range" min="0.5" max="3.0" step="0.1" value="1.4" />
+          </div>
+          <div class="setting-row">
+            <div class="setting-label-wrap">
+              <div class="setting-label">Scroll Speed</div>
+              <div class="setting-sub"><span id="scrollVal" class="mono">1.0x</span></div>
+            </div>
+            <input id="scrollSlider" type="range" min="0.4" max="2.5" step="0.1" value="1.0" />
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="section-kicker">Startup &amp; Reset</div>
+          <div class="setting-row">
+            <div class="setting-label-wrap">
+              <div class="setting-label">Launch Surface</div>
+              <div class="setting-sub">Screen shown when opening web app</div>
+            </div>
+            <div class="segmented-pills" id="launchDeckSegmented">
+              <button class="seg-pill" data-launch-val="hub" type="button">Hub</button>
+              <button class="seg-pill" data-launch-val="touchpad" type="button">Trackpad</button>
+              <button class="seg-pill" data-launch-val="gamepad" type="button">Gamepad</button>
+            </div>
+          </div>
+          <button id="resetSettingsBtn" class="danger-row-btn" type="button">Reset Local Preferences</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. TRACKPAD DECK ==================== -->
+    <section id="screen-touchpad" class="screen">
+      <div class="deck-header">
+        <div class="deck-header-left">
+          <button class="deck-back-btn" data-back-hub type="button" aria-label="Back to Hub">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <span class="deck-title">Touchpad</span>
+        </div>
+        <div class="deck-header-actions">
+          <button class="header-pill-btn" data-open-deck="keyboard" type="button">Keyboard</button>
+          <button id="tpFullscreenBtn" class="header-icon-btn" type="button" title="Toggle Fullscreen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="trackpad-deck">
+        <div id="trackpadSurface" class="trackpad-surface">
+          <div id="dragPill" class="drag-pill">DRAGGING</div>
+          <button id="tpExitFsBtn" class="trackpad-fs-exit" type="button">Exit Fullscreen</button>
+          <div class="trackpad-hint">
+            1-finger drag to move cursor<br />
+            Tap = Left click · 2-finger tap = Right click<br />
+            2-finger drag = Scroll · Double-tap &amp; hold = Drag
+          </div>
+        </div>
+        <div class="trackpad-buttons">
+          <button id="tpLeftBtn" class="tp-btn" type="button">Left Click</button>
+          <button id="tpMiddleBtn" class="tp-btn" type="button" aria-label="Middle Click">M</button>
+          <button id="tpRightBtn" class="tp-btn" type="button">Right Click</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. KEYBOARD DECK ==================== -->
+    <section id="screen-keyboard" class="screen">
+      <div class="deck-header">
+        <div class="deck-header-left">
+          <button class="deck-back-btn" data-back-hub type="button" aria-label="Back to Hub">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <span class="deck-title">Keyboard</span>
+        </div>
+        <div class="deck-header-actions">
+          <button id="kbSettingsOpenBtn" class="header-icon-btn" type="button" title="Keyboard Settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="keyboard-deck">
+        <div class="kb-ribbon">
+          <div class="kb-ribbon-group">
+            <button class="kb-chip" data-mod="ctrl" type="button">Ctrl</button>
+            <button class="kb-chip" data-mod="alt" type="button">Alt</button>
+            <button class="kb-chip" data-mod="cmd" type="button">Win</button>
+            <button class="kb-chip" data-tap-key="esc" type="button">Esc</button>
+            <button class="kb-chip" data-tap-key="tab" type="button">Tab</button>
+          </div>
+          <div class="kb-ribbon-group">
+            <button id="kbSymToggle" class="kb-chip" type="button">?123</button>
+          </div>
+        </div>
+
+        <div id="kbMiniTrackpad" class="kb-mini-trackpad">
+          Mini Trackpad — Drag to move · Tap to click
+        </div>
+
+        <div id="kbRows" class="kb-rows" data-key-height="normal"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. GAMEPAD DECK ==================== -->
+    <section id="screen-gamepad" class="screen">
+      <div class="deck-header">
+        <div class="deck-header-left">
+          <button class="deck-back-btn" data-back-hub type="button" aria-label="Back to Hub">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <span class="deck-title">Gamepad</span>
+        </div>
+        <div class="deck-header-actions">
+          <button id="gpEditBtn" class="header-pill-btn" type="button">Edit</button>
+          <button id="gpSettingsOpenBtn" class="header-icon-btn" type="button" title="Gamepad Settings">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+          <button id="gpFullscreenBtn" class="header-icon-btn" type="button" title="Toggle Fullscreen">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="gamepad-deck">
+        <button id="gpExitFsBtn" class="trackpad-fs-exit" type="button">Exit Fullscreen</button>
+        <!-- Non-intrusive Floating Edit HUD (Never Reflows Stage) -->
+        <div id="gpEditHud" class="gp-edit-hud hidden">
+          <div class="gp-hud-row">
+            <span id="gpSelectedLabel" class="section-kicker">Tap a control to resize</span>
+            <div style="display:flex;gap:6px;">
+              <button id="gpRebindOpenBtn" class="header-pill-btn hidden" type="button">Rebind</button>
+              <button id="gpHudFlipBtn" class="header-pill-btn" type="button" title="Flip HUD Dock">↕</button>
+              <button id="gpHudDoneBtn" class="header-pill-btn active" type="button">Done</button>
+            </div>
+          </div>
+          <div class="gp-hud-row">
+            <button id="gpScaleDownBtn" class="header-pill-btn" type="button">−5%</button>
+            <input id="gpScaleSlider" type="range" min="0.65" max="1.50" step="0.05" value="1.0" style="flex:1;" />
+            <button id="gpScaleUpBtn" class="header-pill-btn" type="button">+5%</button>
+            <button id="gpScaleResetBtn" class="header-pill-btn mono" type="button">100%</button>
+          </div>
+        </div>
+
+        <div id="gpStage" class="gp-stage"></div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. MEDIA DECK ==================== -->
+    <section id="screen-media" class="screen">
+      <div class="deck-header">
+        <div class="deck-header-left">
+          <button class="deck-back-btn" data-back-hub type="button" aria-label="Back to Hub">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <span class="deck-title">Media Remote</span>
+        </div>
+      </div>
+
+      <div class="center-deck">
+        <div class="media-card">
+          <div class="section-kicker">Playback Transport</div>
+          <div class="media-transport">
+            <button class="media-circle-btn" data-tap-key="media_previous" type="button" aria-label="Previous Track">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="19 20 9 12 19 4 19 20" />
+                <line x1="5" y1="19" x2="5" y2="5" />
+              </svg>
+            </button>
+
+            <button class="media-play-disc" data-tap-key="media_play_pause" type="button" aria-label="Play or Pause">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor">
+                <polygon points="6 4 16 12 6 20 6 4" />
+                <rect x="17" y="5" width="2.5" height="14" rx="1" />
+              </svg>
+            </button>
+
+            <button class="media-circle-btn" data-tap-key="media_next" type="button" aria-label="Next Track">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="5 4 15 12 5 20 5 4" />
+                <line x1="19" y1="5" x2="19" y2="19" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="media-volume-row">
+            <button class="action-row-btn" data-tap-key="media_volume_down" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+              <span>Vol −</span>
+            </button>
+            <button class="action-row-btn" data-tap-key="media_volume_mute" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+              <span>Mute</span>
+            </button>
+            <button class="action-row-btn" data-tap-key="media_volume_up" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" />
+              </svg>
+              <span>Vol +</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 7. PRESENTATION DECK ==================== -->
+    <section id="screen-presentation" class="screen">
+      <div class="deck-header">
+        <div class="deck-header-left">
+          <button class="deck-back-btn" data-back-hub type="button" aria-label="Back to Hub">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <span class="deck-title">Presentation</span>
+        </div>
+      </div>
+
+      <div class="center-deck">
+        <div class="media-card">
+          <div class="section-kicker">Rehearsal Timer</div>
+          <div id="presTimerDisplay" class="pres-timer">00:00</div>
+          <div style="display:flex;gap:10px;">
+            <button id="presTimerToggle" class="primary-pill-btn" type="button">Start Timer</button>
+            <button id="presTimerReset" class="header-pill-btn" style="height:40px;padding:0 16px;" type="button">Reset</button>
+          </div>
+        </div>
+
+        <div class="media-card">
+          <div class="section-kicker">Slide Controls</div>
+          <div class="pres-slide-grid">
+            <button class="pres-big-btn" data-tap-key="left" type="button">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+              <span>Prev Slide</span>
+            </button>
+            <button class="pres-big-btn" data-tap-key="right" type="button">
+              <span>Next Slide</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 18l6-6-6-6" />
+              </svg>
+            </button>
+          </div>
+          <div class="media-volume-row">
+            <button class="action-row-btn" data-tap-key="f5" type="button">Start (F5)</button>
+            <button class="action-row-btn" data-tap-key="b" type="button">Black (B)</button>
+            <button class="action-row-btn" data-tap-key="esc" type="button">Exit (Esc)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 8. MACROS / SHORTCUTS DECK ==================== -->
+    <section id="screen-macros" class="screen">
+      <div class="deck-header">
+        <div class="deck-header-left">
+          <button class="deck-back-btn" data-back-hub type="button" aria-label="Back to Hub">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+          </button>
+          <span class="deck-title">Macros &amp; Shortcuts</span>
+        </div>
+      </div>
+
+      <div class="macros-scroll">
+        <div class="macro-group">
+          <div class="section-kicker">Windows System</div>
+          <div class="macro-grid">
+            <button class="macro-tile" data-shortcut="win+d" type="button"><span class="macro-name">Show Desktop</span><span class="macro-keys">Win + D</span></button>
+            <button class="macro-tile" data-shortcut="win+l" type="button"><span class="macro-name">Lock PC</span><span class="macro-keys">Win + L</span></button>
+            <button class="macro-tile" data-shortcut="win+e" type="button"><span class="macro-name">File Explorer</span><span class="macro-keys">Win + E</span></button>
+            <button class="macro-tile" data-shortcut="win+tab" type="button"><span class="macro-name">Task View</span><span class="macro-keys">Win + Tab</span></button>
+            <button class="macro-tile" data-shortcut="alt+tab" type="button"><span class="macro-name">Switch Window</span><span class="macro-keys">Alt + Tab</span></button>
+            <button class="macro-tile" data-shortcut="alt+f4" type="button"><span class="macro-name">Close App</span><span class="macro-keys">Alt + F4</span></button>
+          </div>
+        </div>
+
+        <div class="macro-group">
+          <div class="section-kicker">Browser Navigation</div>
+          <div class="macro-grid">
+            <button class="macro-tile" data-shortcut="ctrl+t" type="button"><span class="macro-name">New Tab</span><span class="macro-keys">Ctrl + T</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+w" type="button"><span class="macro-name">Close Tab</span><span class="macro-keys">Ctrl + W</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+shift+t" type="button"><span class="macro-name">Reopen Tab</span><span class="macro-keys">Ctrl + Shift + T</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+tab" type="button"><span class="macro-name">Next Tab</span><span class="macro-keys">Ctrl + Tab</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+r" type="button"><span class="macro-name">Refresh</span><span class="macro-keys">Ctrl + R</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+l" type="button"><span class="macro-name">Address Bar</span><span class="macro-keys">Ctrl + L</span></button>
+          </div>
+        </div>
+
+        <div class="macro-group">
+          <div class="section-kicker">Editing &amp; Clipboard</div>
+          <div class="macro-grid">
+            <button class="macro-tile" data-shortcut="ctrl+c" type="button"><span class="macro-name">Copy</span><span class="macro-keys">Ctrl + C</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+v" type="button"><span class="macro-name">Paste</span><span class="macro-keys">Ctrl + V</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+x" type="button"><span class="macro-name">Cut</span><span class="macro-keys">Ctrl + X</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+z" type="button"><span class="macro-name">Undo</span><span class="macro-keys">Ctrl + Z</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+y" type="button"><span class="macro-name">Redo</span><span class="macro-keys">Ctrl + Y</span></button>
+            <button class="macro-tile" data-shortcut="ctrl+a" type="button"><span class="macro-name">Select All</span><span class="macro-keys">Ctrl + A</span></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== FLOATING BOTTOM DOCK ==================== -->
+    <div id="bottomDockWrap" class="bottom-dock-wrap">
+      <nav class="bottom-dock" aria-label="Main Navigation">
+        <button class="dock-tab active" data-dock-tab="hub" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="5" />
+            <circle cx="8" cy="8" r="1.2" fill="currentColor" />
+            <circle cx="16" cy="8" r="1.2" fill="currentColor" />
+            <path d="M8 14h8M12 11v6" />
+          </svg>
+          <span class="dock-tab-label">Remote</span>
+        </button>
+        <button class="dock-tab" data-dock-tab="settings" type="button">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span class="dock-tab-label">Settings</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+  <!-- Keyboard Preferences Modal -->
+  <div id="kbSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <span class="modal-title">Keyboard Preferences</span>
+        <button class="header-pill-btn" data-close-modal="kbSettingsModal" type="button">Done</button>
+      </div>
+      <div class="setting-row">
+        <div class="setting-label-wrap">
+          <div class="setting-label">Number Row (1–0)</div>
+          <div class="setting-sub">Show dedicated number row above QWERTY</div>
+        </div>
+        <button id="toggleKbNumbers" class="switch on" type="button"></button>
+      </div>
+      <div class="setting-row">
+        <div class="setting-label-wrap">
+          <div class="setting-label">Upper Mini-Trackpad</div>
+          <div class="setting-sub">Cursor surface above the keyboard</div>
+        </div>
+        <button id="toggleKbTrackpad" class="switch on" type="button"></button>
+      </div>
+      <div class="setting-row">
+        <div class="setting-label-wrap">
+          <div class="setting-label">Key Height</div>
+        </div>
+        <div class="segmented-pills" id="kbHeightSegmented">
+          <button class="seg-pill" data-kh-val="compact" type="button">Compact</button>
+          <button class="seg-pill active" data-kh-val="normal" type="button">Normal</button>
+          <button class="seg-pill" data-kh-val="tall" type="button">Tall</button>
         </div>
       </div>
     </div>
   </div>
 
+  <!-- Gamepad Settings Modal -->
+  <div id="gpSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <span class="modal-title">Gamepad Studio</span>
+        <button class="header-pill-btn" data-close-modal="gpSettingsModal" type="button">Done</button>
+      </div>
+      <div class="section-kicker">Layout Preset</div>
+      <div class="segmented-pills" id="gpPresetSegmented">
+        <button class="seg-pill active" data-preset-val="asymmetric" type="button">Asymmetric (Xbox)</button>
+        <button class="seg-pill" data-preset-val="symmetric" type="button">Symmetric (PS)</button>
+      </div>
+      <div class="section-kicker">Customize</div>
+      <button id="gpOpenMoveResizeBtn" class="action-row-btn" type="button">Move &amp; Resize Controls</button>
+      <button id="gpResetLayoutBtn" class="danger-row-btn" type="button">Reset Layout Positions</button>
+    </div>
+  </div>
+
+  <!-- Gamepad Rebind Modal -->
+  <div id="gpRebindModal" class="modal-backdrop hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <span id="gpRebindTitle" class="modal-title">Rebind Control</span>
+        <button class="header-pill-btn" data-close-modal="gpRebindModal" type="button">Cancel</button>
+      </div>
+      <p class="setting-sub">Select a PC key or mouse button for this control:</p>
+      <div id="gpRebindOptions" class="segmented-pills"></div>
+    </div>
+  </div>
+
   <script>
-    // ==================== Socket Connection ====================
-    const socket = io({
-      transports: ["websocket", "polling"],
-      reconnectionAttempts: 10,
-      timeout: 5000,
-    });
-    const statusEl = document.getElementById("status");
-    const dragPill = document.getElementById("dragPill");
-
-    // Gamepad center status indicator
-    const gpWifiBeacon = document.getElementById("gpWifiBeacon");
-    const gpStatusPills = document.querySelectorAll(".gp-status-pill");
-
-    function setConnectionStatus(connected) {
-      if (connected) {
-        statusEl.textContent = "Connected ✔";
-        statusEl.style.color = "#4ade80";
-        if (gpWifiBeacon) gpWifiBeacon.classList.add("connected");
-        gpStatusPills.forEach(pill => {
-          pill.textContent = "Linked";
-          pill.classList.add("linked");
-        });
-      } else {
-        statusEl.textContent = "Disconnected ✖";
-        statusEl.style.color = "";
-        if (gpWifiBeacon) gpWifiBeacon.classList.remove("connected");
-        gpStatusPills.forEach(pill => {
-          pill.textContent = "Unlinked";
-          pill.classList.remove("linked");
-        });
-      }
-    }
-
-    socket.on("connect", () => setConnectionStatus(true));
-    socket.on("disconnect", () => setConnectionStatus(false));
-    socket.on("connect_error", (err) => {
-      console.error("Socket error:", err);
-      statusEl.textContent = "Reconnecting...";
-      statusEl.style.color = "#f87171";
-      setConnectionStatus(false);
-    });
-
-    // ==================== Tabs Switcher ====================
-    const tabButtons = document.querySelectorAll(".tab-btn");
-    const views = {
-      touchpad: document.getElementById("view-touchpad"),
-      gamepad: document.getElementById("view-gamepad"),
-      keyboard: document.getElementById("view-keyboard"),
-      media: document.getElementById("view-media"),
+    window.__SERVER_INFO__ = {
+      name: {{ server_name|tojson }},
+      ip: {{ server_ip|tojson }},
+      port: {{ server_port|tojson }}
     };
-
-    tabButtons.forEach(btn => {
-      btn.addEventListener("click", () => {
-        const viewName = btn.dataset.view;
-        tabButtons.forEach(b => b.classList.toggle("active", b === btn));
-        Object.entries(views).forEach(([name, el]) => {
-          el.classList.toggle("active", name === viewName);
-        });
-
-        // Leaving gamepad view: release all keys
-        if (viewName !== "gamepad") {
-          socket.emit("gamepad_release_all");
-          if (document.fullscreenElement) {
-            document.exitFullscreen().catch(() => {});
-          }
-        } else {
-          // Entering gamepad view: try to lock landscape orientation if supported
-          if (screen.orientation && screen.orientation.lock) {
-            screen.orientation.lock("landscape").catch(() => {});
-          }
-        }
-      });
-    });
-
-    // ==================== Haptic Feedback Engine ====================
-    let audioCtx = null;
-    function playHapticAudioClick(type) {
-      try {
-        if (!audioCtx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (AudioCtx) audioCtx = new AudioCtx();
-        }
-        if (audioCtx && audioCtx.state === "suspended") {
-          audioCtx.resume().catch(() => {});
-        }
-        if (!audioCtx) return;
-
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-
-        const now = audioCtx.currentTime;
-        if (type === "gpTrigger") {
-          osc.frequency.setValueAtTime(160, now);
-          osc.frequency.exponentialRampToValueAtTime(45, now + 0.04);
-          gain.gain.setValueAtTime(0.25, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-          osc.start(now);
-          osc.stop(now + 0.04);
-        } else if (type === "gpStick") {
-          osc.frequency.setValueAtTime(420, now);
-          osc.frequency.exponentialRampToValueAtTime(100, now + 0.015);
-          gain.gain.setValueAtTime(0.12, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.015);
-          osc.start(now);
-          osc.stop(now + 0.015);
-        } else {
-          osc.frequency.setValueAtTime(type === "gpDpad" ? 540 : 700, now);
-          osc.frequency.exponentialRampToValueAtTime(110, now + 0.02);
-          gain.gain.setValueAtTime(0.2, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.02);
-          osc.start(now);
-          osc.stop(now + 0.02);
-        }
-      } catch (e) {}
-    }
-
-    function triggerHaptic(type = "click") {
-      // Universal click sound synthesis for crisp tactile perception
-      playHapticAudioClick(type);
-
-      if (!("vibrate" in navigator)) return;
-
-      try {
-        switch (type) {
-          case "click":
-            navigator.vibrate(30);
-            break;
-          case "rightClick":
-            navigator.vibrate([35, 40, 35]);
-            break;
-          case "tap":
-            navigator.vibrate(25);
-            break;
-          case "dragStart":
-            navigator.vibrate(45);
-            break;
-          case "scroll":
-            navigator.vibrate(15);
-            break;
-          // Gamepad specific waveforms (solid, perceptible vibration)
-          case "gpTrigger": // Deep recoil
-            navigator.vibrate([45, 30, 45]);
-            break;
-          case "gpButton": // Crisp mechanical face button
-            navigator.vibrate(35);
-            break;
-          case "gpBumper": // Snappy bumper switch
-            navigator.vibrate(38);
-            break;
-          case "gpDpad": // Directional petal tick
-            navigator.vibrate(30);
-            break;
-          case "gpSwitch": // Layout switch pulse
-            navigator.vibrate([25, 30, 25]);
-            break;
-          case "gpStick": // Stick touch & release
-            navigator.vibrate(22);
-            break;
-          case "gpSprint": // Outer sprint threshold
-            navigator.vibrate([35, 25, 45]);
-            break;
-          default:
-            navigator.vibrate(30);
-            break;
-        }
-      } catch (e) {}
-    }
-
-    // ==================== Speed & Sensitivity ====================
-    const speedSlider = document.getElementById("speedSlider");
-    const speedLabel = document.getElementById("speedLabel");
-    let userSpeedMultiplier = parseFloat(speedSlider.value);
-
-    speedSlider.addEventListener("input", () => {
-      userSpeedMultiplier = parseFloat(speedSlider.value);
-      speedLabel.textContent = userSpeedMultiplier.toFixed(1) + "×";
-    });
-
-    // ==================== Trackpad Fullscreen Toggle ====================
-    const trackpadFullscreenBtn = document.getElementById("trackpadFullscreenBtn");
-
-    function updateTrackpadFullscreenUI() {
-      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-      const viewTouchpad = document.getElementById("view-touchpad");
-      if (viewTouchpad) {
-        viewTouchpad.classList.toggle("is-fullscreen", isFs);
-      }
-      if (trackpadFullscreenBtn) {
-        const enterIcon = trackpadFullscreenBtn.querySelector(".fs-icon-enter");
-        const exitIcon = trackpadFullscreenBtn.querySelector(".fs-icon-exit");
-        const label = trackpadFullscreenBtn.querySelector("span");
-        if (enterIcon && exitIcon) {
-          enterIcon.style.display = isFs ? "none" : "block";
-          exitIcon.style.display = isFs ? "block" : "none";
-        }
-        if (label) label.textContent = isFs ? "Exit Full" : "Fullscreen";
-        trackpadFullscreenBtn.classList.toggle("is-fullscreen", isFs);
-      }
-    }
-
-    if (trackpadFullscreenBtn) {
-      trackpadFullscreenBtn.addEventListener("click", () => {
-        triggerHaptic("click");
-        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-          const target = document.documentElement;
-          if (target.requestFullscreen) {
-            target.requestFullscreen().catch(() => {});
-          } else if (target.webkitRequestFullscreen) {
-            target.webkitRequestFullscreen();
-          }
-        } else {
-          if (document.exitFullscreen) {
-            document.exitFullscreen().catch(() => {});
-          } else if (document.webkitExitFullscreen) {
-            document.webkitExitFullscreen();
-          }
-        }
-      });
-    }
-
-    document.addEventListener("fullscreenchange", updateTrackpadFullscreenUI);
-    document.addEventListener("webkitfullscreenchange", updateTrackpadFullscreenUI);
-
-    // ==================== MacBook Pointer Physics ====================
-    function calculateAcceleratedDelta(rawDx, rawDy, dtMs) {
-      const dist = Math.hypot(rawDx, rawDy);
-      if (dist === 0 || dtMs <= 0) return { dx: 0, dy: 0 };
-
-      const velocity = dist / Math.max(dtMs, 4);
-
-      let curveFactor;
-      if (velocity < 0.25) {
-        curveFactor = 0.85 + (velocity / 0.25) * 0.25;
-      } else if (velocity < 1.2) {
-        curveFactor = 1.1 + Math.pow((velocity - 0.25) / 0.95, 1.35) * 1.2;
-      } else {
-        curveFactor = 2.3 + Math.min((velocity - 1.2) * 1.5, 2.0);
-      }
-
-      const finalFactor = curveFactor * userSpeedMultiplier;
-      return {
-        dx: rawDx * finalFactor,
-        dy: rawDy * finalFactor,
-      };
-    }
-
-    // ==================== rAF Batching ====================
-    let accumulatedDx = 0;
-    let accumulatedDy = 0;
-    let rafScheduled = false;
-
-    function queuePointerMove(dx, dy) {
-      accumulatedDx += dx;
-      accumulatedDy += dy;
-
-      if (!rafScheduled) {
-        rafScheduled = true;
-        requestAnimationFrame(flushPointerMoves);
-      }
-    }
-
-    function flushPointerMoves() {
-      rafScheduled = false;
-      if (Math.abs(accumulatedDx) > 0.05 || Math.abs(accumulatedDy) > 0.05) {
-        socket.emit("move", { dx: accumulatedDx, dy: accumulatedDy });
-        accumulatedDx = 0;
-        accumulatedDy = 0;
-      }
-    }
-
-    // ==================== Natural Two-Finger Scroll & Inertia ====================
-    let momentumVy = 0;
-    let momentumVx = 0;
-    let momentumRafId = null;
-
-    function stopMomentumScroll() {
-      if (momentumRafId) {
-        cancelAnimationFrame(momentumRafId);
-        momentumRafId = null;
-      }
-    }
-
-    function startMomentumScroll(vx, vy) {
-      stopMomentumScroll();
-      momentumVx = vx;
-      momentumVy = vy;
-
-      function stepMomentum() {
-        if (Math.abs(momentumVy) < 0.04 && Math.abs(momentumVx) < 0.04) {
-          momentumRafId = null;
-          return;
-        }
-
-        momentumVy *= 0.92;
-        momentumVx *= 0.92;
-
-        socket.emit("scroll", {
-          dx: -momentumVx * 0.4,
-          dy: -momentumVy * 0.4,
-        });
-
-        momentumRafId = requestAnimationFrame(stepMomentum);
-      }
-
-      momentumRafId = requestAnimationFrame(stepMomentum);
-    }
-
-    // ==================== Trackpad Touch Interaction ====================
-    const macTrackpad = document.getElementById("macTrackpad");
-    const motionZone = document.getElementById("motionZone");
-    const leftClickZone = document.getElementById("leftClickZone");
-    const rightClickZone = document.getElementById("rightClickZone");
-
-    let touchStartTime = 0;
-    let touchStartX = 0;
-    let touchStartY = 0;
-    let lastX = 0;
-    let lastY = 0;
-    let lastTime = 0;
-    let lastTapTime = 0;
-    let longPressTimer = null;
-    let longPressFired = false;
-    let isDragging = false;
-    let dragLockTimer = null;
-
-    let twoFingerStartDist = 0;
-    let twoFingerMidX = 0;
-    let twoFingerMidY = 0;
-    let twoFingerStartTime = 0;
-    let twoFingerMoved = false;
-    let lastScrollTime = 0;
-    let scrollVelX = 0;
-    let scrollVelY = 0;
-
-    function getTouchDist(t1, t2) {
-      return Math.hypot(t1.clientX - t2.clientX, t1.clientY - t2.clientY);
-    }
-
-    function getTouchMidpoint(t1, t2) {
-      return {
-        x: (t1.clientX + t2.clientX) / 2,
-        y: (t1.clientY + t2.clientY) / 2,
-      };
-    }
-
-    motionZone.addEventListener("touchstart", (e) => {
-      stopMomentumScroll();
-      const numTouches = e.touches.length;
-
-      if (numTouches === 1) {
-        const t = e.touches[0];
-        const now = performance.now();
-        touchStartTime = now;
-        touchStartX = t.clientX;
-        touchStartY = t.clientY;
-        lastX = t.clientX;
-        lastY = t.clientY;
-        lastTime = now;
-        longPressFired = false;
-
-        const timeSinceLastTap = now - lastTapTime;
-        if (timeSinceLastTap < 320 && !isDragging) {
-          dragLockTimer = setTimeout(() => {
-            isDragging = true;
-            dragPill.classList.add("active");
-            triggerHaptic("dragStart");
-            socket.emit("mouse_down", { button: "left" });
-          }, 140);
-        }
-
-        clearTimeout(longPressTimer);
-        longPressTimer = setTimeout(() => {
-          if (!isDragging) {
-            longPressFired = true;
-            triggerHaptic("rightClick");
-            socket.emit("click", { button: "right" });
-          }
-        }, 520);
-
-      } else if (numTouches === 2) {
-        clearTimeout(longPressTimer);
-        clearTimeout(dragLockTimer);
-
-        twoFingerStartTime = performance.now();
-        twoFingerMoved = false;
-        twoFingerStartDist = getTouchDist(e.touches[0], e.touches[1]);
-        const mid = getTouchMidpoint(e.touches[0], e.touches[1]);
-        twoFingerMidX = mid.x;
-        twoFingerMidY = mid.y;
-        lastScrollTime = twoFingerStartTime;
-        scrollVelX = 0;
-        scrollVelY = 0;
-      }
-    }, { passive: false });
-
-    motionZone.addEventListener("touchmove", (e) => {
-      e.preventDefault();
-      const numTouches = e.touches.length;
-
-      if (numTouches === 1 && !twoFingerMoved) {
-        const t = e.touches[0];
-        const now = performance.now();
-        const dt = now - lastTime;
-        const dx = t.clientX - lastX;
-        const dy = t.clientY - lastY;
-        const totalMoved = Math.hypot(t.clientX - touchStartX, t.clientY - touchStartY);
-
-        if (totalMoved > 16) {
-          clearTimeout(longPressTimer);
-        }
-
-        lastX = t.clientX;
-        lastY = t.clientY;
-        lastTime = now;
-
-        if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) {
-          const accelerated = calculateAcceleratedDelta(dx, dy, dt);
-          queuePointerMove(accelerated.dx, accelerated.dy);
-        }
-
-      } else if (numTouches === 2) {
-        twoFingerMoved = true;
-        clearTimeout(longPressTimer);
-
-        const now = performance.now();
-        const mid = getTouchMidpoint(e.touches[0], e.touches[1]);
-        const dMidX = mid.x - twoFingerMidX;
-        const dMidY = mid.y - twoFingerMidY;
-        const dt = Math.max(now - lastScrollTime, 8);
-
-        twoFingerMidX = mid.x;
-        twoFingerMidY = mid.y;
-        lastScrollTime = now;
-
-        scrollVelX = (dMidX / dt) * 16;
-        scrollVelY = (dMidY / dt) * 16;
-
-        if (Math.abs(dMidX) > 0.5 || Math.abs(dMidY) > 0.5) {
-          socket.emit("scroll", {
-            dx: -dMidX * 0.7,
-            dy: -dMidY * 0.7,
-          });
-        }
-      }
-    }, { passive: false });
-
-    motionZone.addEventListener("touchend", (e) => {
-      clearTimeout(longPressTimer);
-      clearTimeout(dragLockTimer);
-
-      const now = performance.now();
-
-      if (isDragging) {
-        isDragging = false;
-        dragPill.classList.remove("active");
-        socket.emit("mouse_up", { button: "left" });
-        triggerHaptic("click");
-      }
-
-      if (twoFingerStartTime > 0 && !twoFingerMoved) {
-        const twoFingerDuration = now - twoFingerStartTime;
-        if (twoFingerDuration < 280) {
-          triggerHaptic("rightClick");
-          socket.emit("click", { button: "right" });
-          twoFingerStartTime = 0;
-          return;
-        }
-      }
-
-      if (twoFingerMoved) {
-        twoFingerMoved = false;
-        if (Math.hypot(scrollVelX, scrollVelY) > 1.2) {
-          startMomentumScroll(scrollVelX, scrollVelY);
-        }
-        twoFingerStartTime = 0;
-        return;
-      }
-
-      const dt = now - touchStartTime;
-      const movedDist = Math.hypot(lastX - touchStartX, lastY - touchStartY);
-
-      if (dt < 260 && movedDist < 18 && !longPressFired) {
-        if (now - lastTapTime < 320) {
-          triggerHaptic("click");
-          socket.emit("click", { button: "left", count: 2 });
-          lastTapTime = 0;
-        } else {
-          triggerHaptic("tap");
-          socket.emit("click", { button: "left", count: 1 });
-          lastTapTime = now;
-        }
-      }
-    });
-
-    // Integrated Click Zones
-    function setupClickZone(el, buttonName) {
-      let isPressed = false;
-
-      function press(e) {
-        if (e.cancelable) e.preventDefault();
-        if (isPressed) return;
-        isPressed = true;
-        el.classList.add("active-press");
-
-        if (buttonName === "left") {
-          triggerHaptic("click");
-          socket.emit("mouse_down", { button: "left" });
-        } else {
-          triggerHaptic("rightClick");
-          socket.emit("click", { button: "right" });
-        }
-      }
-
-      function release(e) {
-        if (!isPressed) return;
-        isPressed = false;
-        el.classList.remove("active-press");
-
-        if (buttonName === "left") {
-          socket.emit("mouse_up", { button: "left" });
-        }
-      }
-
-      el.addEventListener("touchstart", press, { passive: false });
-      el.addEventListener("touchend", release);
-      el.addEventListener("touchcancel", release);
-
-      el.addEventListener("mousedown", press);
-      window.addEventListener("mouseup", release);
-    }
-
-    setupClickZone(leftClickZone, "left");
-    setupClickZone(rightClickZone, "right");
-
-    // Desktop Mouse Fallback
-    let isDesktopMouseDown = false;
-    let desktopLastX = 0;
-    let desktopLastY = 0;
-
-    motionZone.addEventListener("mousedown", (e) => {
-      isDesktopMouseDown = true;
-      desktopLastX = e.clientX;
-      desktopLastY = e.clientY;
-    });
-
-    window.addEventListener("mousemove", (e) => {
-      if (!isDesktopMouseDown) return;
-      const dx = (e.clientX - desktopLastX) * userSpeedMultiplier;
-      const dy = (e.clientY - desktopLastY) * userSpeedMultiplier;
-      desktopLastX = e.clientX;
-      desktopLastY = e.clientY;
-      queuePointerMove(dx, dy);
-    });
-
-    window.addEventListener("mouseup", () => {
-      isDesktopMouseDown = false;
-    });
-
-    // ================================================================
-    // ==================== SCREENSHOT GAMEPAD ENGINE =================
-    // ================================================================
-
-    // Dynamic Button Config Model (Stored & Customizable)
-    const DEFAULT_BUTTON_MAPPINGS = {
-      btn_a: { label: "A", key: "space", action: "JUMP" },
-      btn_b: { label: "B", key: "c", action: "CROUCH" },
-      btn_x: { label: "X", key: "r", action: "RELOAD" },
-      btn_y: { label: "Y", key: "e", action: "USE" },
-      lb:    { label: "LB", key: "q", action: "GRENADE" },
-      rb:    { label: "RB", key: "f", action: "MELEE" },
-      lt:    { label: "LT", key: "mouse_right", action: "AIM" },
-      rt:    { label: "RT", key: "mouse_left", action: "FIRE" },
-      ls:    { label: "LS", key: "shift", action: "SPRINT" },
-      rs:    { label: "RS", key: "v", action: "MELEE" },
-      dpad_up:    { label: "▲", key: "1", action: "WEAPON 1" },
-      dpad_down:  { label: "▼", key: "3", action: "WEAPON 3" },
-      dpad_left:  { label: "◀", key: "2", action: "WEAPON 2" },
-      dpad_right: { label: "▶", key: "4", action: "WEAPON 4" },
-      select: { label: "←", key: "tab", action: "MAP" },
-      start:  { label: "▶", key: "esc", action: "MENU" }
-    };
-
-    let userButtonMappings = JSON.parse(localStorage.getItem("remote_mouse_gp_mappings") || "null");
-    if (!userButtonMappings) {
-      userButtonMappings = JSON.parse(JSON.stringify(DEFAULT_BUTTON_MAPPINGS));
-    }
-
-    // Dynamic Label Modes: "controller" | "action" | "key"
-    let currentLabelMode = localStorage.getItem("remote_mouse_gp_label_mode") || "controller";
-
-    function updateAllButtonLabels() {
-      document.querySelectorAll("[data-control]").forEach(el => {
-        const controlId = el.dataset.control;
-        const cfg = userButtonMappings[controlId];
-        if (!cfg) return;
-
-        const labelSpan = el.querySelector(".label-text");
-        if (labelSpan) {
-          if (currentLabelMode === "action" && cfg.action) {
-            labelSpan.textContent = cfg.action;
-          } else if (currentLabelMode === "key" && cfg.key) {
-            labelSpan.textContent = cfg.key.toUpperCase();
-          } else {
-            labelSpan.textContent = cfg.label || controlId.toUpperCase();
-          }
-        }
-      });
-    }
-    updateAllButtonLabels();
-
-    // Toggle Label Mode when clicking the Status Pill
-    gpStatusPills.forEach(pill => {
-      pill.addEventListener("click", () => {
-        triggerHaptic("gpSwitch");
-        if (currentLabelMode === "controller") {
-          currentLabelMode = "action";
-        } else if (currentLabelMode === "action") {
-          currentLabelMode = "key";
-        } else {
-          currentLabelMode = "controller";
-        }
-        localStorage.setItem("remote_mouse_gp_label_mode", currentLabelMode);
-        updateAllButtonLabels();
-      });
-    });
-
-    // Layout Switcher (Dot 1 vs Dot 2)
-    const dotLayout1 = document.getElementById("dotLayout1");
-    const dotLayout2 = document.getElementById("dotLayout2");
-    const layout1Stage = document.getElementById("layout1");
-    const layout2Stage = document.getElementById("layout2");
-
-    function setActiveLayout(layoutNum) {
-      triggerHaptic("gpSwitch");
-      if (layoutNum === 1) {
-        dotLayout1.classList.add("active");
-        dotLayout2.classList.remove("active");
-        layout1Stage.classList.add("active");
-        layout2Stage.classList.remove("active");
-      } else {
-        dotLayout1.classList.remove("active");
-        dotLayout2.classList.add("active");
-        layout1Stage.classList.remove("active");
-        layout2Stage.classList.add("active");
-      }
-      socket.emit("gamepad_release_all");
-    }
-
-    dotLayout1.addEventListener("click", () => setActiveLayout(1));
-    dotLayout2.addEventListener("click", () => setActiveLayout(2));
-
-    // Fullscreen Button & Toggle Engine
-    const gpFullscreenBtn = document.getElementById("gpFullscreenBtn");
-    const fsIconEnter = gpFullscreenBtn ? gpFullscreenBtn.querySelector(".fs-icon-enter") : null;
-    const fsIconExit = gpFullscreenBtn ? gpFullscreenBtn.querySelector(".fs-icon-exit") : null;
-    const fsBtnText = gpFullscreenBtn ? gpFullscreenBtn.querySelector("span") : null;
-
-    function updateFullscreenUI() {
-      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-      if (fsIconEnter && fsIconExit) {
-        fsIconEnter.style.display = isFs ? "none" : "block";
-        fsIconExit.style.display = isFs ? "block" : "none";
-      }
-      if (fsBtnText) {
-        fsBtnText.textContent = isFs ? "Exit Full" : "Fullscreen";
-      }
-      if (gpFullscreenBtn) {
-        gpFullscreenBtn.classList.toggle("is-fullscreen", isFs);
-      }
-    }
-
-    function toggleFullscreen() {
-      triggerHaptic("click");
-      if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-        const target = document.documentElement;
-        if (target.requestFullscreen) {
-          target.requestFullscreen().catch(() => {});
-        } else if (target.webkitRequestFullscreen) {
-          target.webkitRequestFullscreen();
-        }
-        if (screen.orientation && screen.orientation.lock) {
-          screen.orientation.lock("landscape").catch(() => {});
-        }
-      } else {
-        if (document.exitFullscreen) {
-          document.exitFullscreen().catch(() => {});
-        } else if (document.webkitExitFullscreen) {
-          document.webkitExitFullscreen();
-        }
-      }
-    }
-
-    if (gpFullscreenBtn) {
-      gpFullscreenBtn.addEventListener("click", toggleFullscreen);
-    }
-    if (gpWifiBeacon) {
-      gpWifiBeacon.addEventListener("click", toggleFullscreen);
-    }
-
-    document.addEventListener("fullscreenchange", updateFullscreenUI);
-    document.addEventListener("webkitfullscreenchange", updateFullscreenUI);
-
-    // Gyroscope Motion Steering / Aiming Toggle
-    let gyroActive = false;
-    let initialGamma = null;
-    let initialBeta = null;
-
-    function handleDeviceOrientation(e) {
-      if (!gyroActive || e.gamma === null || e.beta === null) return;
-      if (initialGamma === null) {
-        initialGamma = e.gamma;
-        initialBeta = e.beta;
-        return;
-      }
-
-      // Delta tilt
-      const dGamma = e.gamma - initialGamma; // Roll / Steering
-      const dBeta = e.beta - initialBeta;   // Pitch / Up-Down
-
-      // Send subtle mouse aim or steer
-      if (Math.abs(dGamma) > 1.5 || Math.abs(dBeta) > 1.5) {
-        queuePointerMove(dGamma * 0.4, -dBeta * 0.4);
-      }
-    }
-
-    function toggleGyro(btn) {
-      triggerHaptic("gpButton");
-      gyroActive = !gyroActive;
-      initialGamma = null;
-      initialBeta = null;
-
-      document.querySelectorAll("#gpNavGyro, #gpNavGyro2").forEach(b => {
-        b.classList.toggle("active-press", gyroActive);
-      });
-
-      if (gyroActive) {
-        if (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function") {
-          DeviceOrientationEvent.requestPermission().then(response => {
-            if (response === "granted") {
-              window.addEventListener("deviceorientation", handleDeviceOrientation);
-            }
-          }).catch(() => {});
-        } else {
-          window.addEventListener("deviceorientation", handleDeviceOrientation);
-        }
-      } else {
-        window.removeEventListener("deviceorientation", handleDeviceOrientation);
-      }
-    }
-
-    const btnGyro1 = document.getElementById("gpNavGyro");
-    const btnGyro2 = document.getElementById("gpNavGyro2");
-    if (btnGyro1) btnGyro1.addEventListener("click", () => toggleGyro(btnGyro1));
-    if (btnGyro2) btnGyro2.addEventListener("click", () => toggleGyro(btnGyro2));
-
-    // Button Binding with Long-Press Customization Modal
-    let editingControlId = null;
-    const gpEditModal = document.getElementById("gpEditModal");
-    const editBtnIdBadge = document.getElementById("editBtnIdBadge");
-    const editBtnLabelInput = document.getElementById("editBtnLabelInput");
-    const editBtnKeySelect = document.getElementById("editBtnKeySelect");
-    const btnSaveMapping = document.getElementById("btnSaveMapping");
-    const btnCancelMapping = document.getElementById("btnCancelMapping");
-
-    function openEditModal(controlId) {
-      editingControlId = controlId;
-      const cfg = userButtonMappings[controlId] || { label: controlId.toUpperCase(), key: "space", action: "" };
-      editBtnIdBadge.textContent = controlId.toUpperCase();
-      editBtnLabelInput.value = cfg.label || "";
-      editBtnKeySelect.value = cfg.key || "space";
-      gpEditModal.classList.add("open");
-      triggerHaptic("gpButton");
-    }
-
-    function closeEditModal() {
-      gpEditModal.classList.remove("open");
-      editingControlId = null;
-    }
-
-    btnCancelMapping.addEventListener("click", closeEditModal);
-    btnSaveMapping.addEventListener("click", () => {
-      if (editingControlId && userButtonMappings[editingControlId]) {
-        userButtonMappings[editingControlId].label = editBtnLabelInput.value.trim() || editingControlId.toUpperCase();
-        userButtonMappings[editingControlId].key = editBtnKeySelect.value;
-        localStorage.setItem("remote_mouse_gp_mappings", JSON.stringify(userButtonMappings));
-        updateAllButtonLabels();
-        triggerHaptic("click");
-      }
-      closeEditModal();
-    });
-
-    function setupUniversalGamepadButton(el) {
-      const controlId = el.dataset.control;
-      if (!controlId) return;
-
-      let pressTimer = null;
-      let isLongPressed = false;
-
-      function onDown(e) {
-        if (e.cancelable) e.preventDefault();
-        el.classList.add("active-press");
-
-        // Determine haptic signature based on button type
-        if (controlId === "lt" || controlId === "rt") {
-          triggerHaptic("gpTrigger");
-        } else if (controlId === "lb" || controlId === "rb") {
-          triggerHaptic("gpBumper");
-        } else if (controlId.startsWith("dpad_")) {
-          triggerHaptic("gpDpad");
-        } else {
-          triggerHaptic("gpButton");
-        }
-
-        const cfg = userButtonMappings[controlId];
-        if (cfg && cfg.key) {
-          socket.emit("gamepad_button_down", { input: cfg.key });
-        }
-
-        // Long press for customization (750ms)
-        isLongPressed = false;
-        clearTimeout(pressTimer);
-        pressTimer = setTimeout(() => {
-          isLongPressed = true;
-          openEditModal(controlId);
-        }, 750);
-      }
-
-      function onUp() {
-        clearTimeout(pressTimer);
-        el.classList.remove("active-press");
-        const cfg = userButtonMappings[controlId];
-        if (cfg && cfg.key) {
-          socket.emit("gamepad_button_up", { input: cfg.key });
-        }
-      }
-
-      el.addEventListener("touchstart", onDown, { passive: false });
-      el.addEventListener("touchend", onUp);
-      el.addEventListener("touchcancel", onUp);
-
-      el.addEventListener("mousedown", onDown);
-      el.addEventListener("mouseup", onUp);
-      el.addEventListener("mouseleave", onUp);
-    }
-
-    document.querySelectorAll(".gp-round-btn, .dpad-petal, .gp-nav-circle-btn[data-control]").forEach(setupUniversalGamepadButton);
-
-    // ==================== Concentric Dual-Stick Handler ====================
-    function setupConcentricThumbstick(baseEl, knobEl, isRightStick = false) {
-      if (!baseEl || !knobEl) return;
-
-      let stickTouchId = null;
-      let centerX = 0;
-      let centerY = 0;
-      let maxRadius = 38;
-      let lastKeysStr = "";
-      let isSprinting = false;
-
-      baseEl.addEventListener("touchstart", (e) => {
-        e.preventDefault();
-        if (stickTouchId !== null) return;
-
-        const t = e.changedTouches[0];
-        stickTouchId = t.identifier;
-        const rect = baseEl.getBoundingClientRect();
-        centerX = rect.left + rect.width / 2;
-        centerY = rect.top + rect.height / 2;
-        maxRadius = rect.width * 0.32;
-        isSprinting = false;
-
-        triggerHaptic("gpStick");
-        handleMove(t.clientX, t.clientY);
-      }, { passive: false });
-
-      window.addEventListener("touchmove", (e) => {
-        if (stickTouchId === null) return;
-        for (let i = 0; i < e.changedTouches.length; i++) {
-          const t = e.changedTouches[i];
-          if (t.identifier === stickTouchId) {
-            e.preventDefault();
-            handleMove(t.clientX, t.clientY);
-            break;
-          }
-        }
-      }, { passive: false });
-
-      function handleMove(clientX, clientY) {
-        let dx = clientX - centerX;
-        let dy = clientY - centerY;
-        const dist = Math.hypot(dx, dy);
-
-        if (dist > maxRadius) {
-          dx = (dx / dist) * maxRadius;
-          dy = (dy / dist) * maxRadius;
-        }
-
-        knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
-
-        const normX = dx / maxRadius;
-        const normY = dy / maxRadius;
-        const normDist = dist / maxRadius;
-
-        // Tactile sprint sensation when pushed to outer edge
-        if (normDist > 0.82 && !isSprinting) {
-          isSprinting = true;
-          triggerHaptic("gpSprint");
-        } else if (normDist <= 0.82 && isSprinting) {
-          isSprinting = false;
-        }
-
-        if (isRightStick) {
-          // Right stick controls camera/mouse look smoothly
-          if (normDist > 0.15) {
-            queuePointerMove(normX * 9 * userSpeedMultiplier, normY * 9 * userSpeedMultiplier);
-          }
-        } else {
-          // Left stick controls 8-directional movement (WASD)
-          const keys = [];
-          if (normDist > 0.2) {
-            const angle = Math.atan2(normY, normX);
-            const oct = Math.PI / 8;
-            if (angle >= -oct && angle < oct) keys.push("d");
-            else if (angle >= oct && angle < 3 * oct) keys.push("s", "d");
-            else if (angle >= 3 * oct && angle < 5 * oct) keys.push("s");
-            else if (angle >= 5 * oct && angle < 7 * oct) keys.push("s", "a");
-            else if (angle >= 7 * oct || angle < -7 * oct) keys.push("a");
-            else if (angle >= -7 * oct && angle < -5 * oct) keys.push("w", "a");
-            else if (angle >= -5 * oct && angle < -3 * oct) keys.push("w");
-            else if (angle >= -3 * oct && angle < -oct) keys.push("w", "d");
-
-            // Sprint when pushed to max outer ring
-            if (normDist > 0.82) {
-              keys.push("shift");
-            }
-          }
-
-          const kStr = keys.sort().join(",");
-          if (kStr !== lastKeysStr) {
-            lastKeysStr = kStr;
-            socket.emit("gamepad_stick_sync", { keys: keys });
-          }
-        }
-      }
-
-      function releaseStick() {
-        stickTouchId = null;
-        isSprinting = false;
-        knobEl.style.transform = "translate(0px, 0px)";
-        triggerHaptic("gpStick");
-        if (!isRightStick && lastKeysStr !== "") {
-          lastKeysStr = "";
-          socket.emit("gamepad_stick_sync", { keys: [] });
-        }
-      }
-
-      window.addEventListener("touchend", (e) => {
-        if (stickTouchId === null) return;
-        for (let i = 0; i < e.changedTouches.length; i++) {
-          if (e.changedTouches[i].identifier === stickTouchId) {
-            releaseStick();
-            break;
-          }
-        }
-      });
-
-      window.addEventListener("touchcancel", (e) => {
-        if (stickTouchId === null) return;
-        for (let i = 0; i < e.changedTouches.length; i++) {
-          if (e.changedTouches[i].identifier === stickTouchId) {
-            releaseStick();
-            break;
-          }
-        }
-      });
-    }
-
-    // Attach dual-sticks for Layout 1
-    setupConcentricThumbstick(document.getElementById("l1StickLeft"), document.getElementById("l1KnobLeft"), false);
-    setupConcentricThumbstick(document.getElementById("l1StickRight"), document.getElementById("l1KnobRight"), true);
-
-    // Attach dual-sticks for Layout 2
-    setupConcentricThumbstick(document.getElementById("l2StickLeft"), document.getElementById("l2KnobLeft"), false);
-    setupConcentricThumbstick(document.getElementById("l2StickRight"), document.getElementById("l2KnobRight"), true);
-
-    // ==================== MECHANICAL KEYBOARD ENGINE ====================
-    let mechSoundEnabled = true;
-    let isShiftActive = false;
-    let isCapsLock = false;
-    let isCtrlActive = false;
-    let isAltActive = false;
-
-    const mechSoundToggle = document.getElementById("mechSoundToggle");
-    const mechCapsIndicator = document.getElementById("mechCapsIndicator");
-    const keyCapsLock = document.getElementById("keyCapsLock");
-    const keyShiftL = document.getElementById("keyShiftL");
-    const keyShiftR = document.getElementById("keyShiftR");
-    const keyCtrlL = document.getElementById("keyCtrlL");
-    const keyCtrlR = document.getElementById("keyCtrlR");
-    const keyAltL = document.getElementById("keyAltL");
-    const keyAltR = document.getElementById("keyAltR");
-    const mechFullscreenBtn = document.getElementById("mechFullscreenBtn");
-
-    // Sound toggle
-    if (mechSoundToggle) {
-      mechSoundToggle.addEventListener("click", () => {
-        mechSoundEnabled = !mechSoundEnabled;
-        mechSoundToggle.classList.toggle("active", mechSoundEnabled);
-        mechSoundToggle.textContent = mechSoundEnabled ? "🔊 Click Sound: ON" : "🔇 Click Sound: OFF";
-        triggerHaptic("click");
-      });
-    }
-
-    // Mechanical Switch Acoustic Synthesizer (Cherry MX Blue / Thock)
-    function playMechanicalSwitchSound(keyType = "regular") {
-      if (!mechSoundEnabled) return;
-      try {
-        if (!audioCtx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (AudioCtx) audioCtx = new AudioCtx();
-        }
-        if (audioCtx && audioCtx.state === "suspended") {
-          audioCtx.resume().catch(() => {});
-        }
-        if (!audioCtx) return;
-
-        const now = audioCtx.currentTime;
-
-        if (keyType === "space") {
-          // Deep hollow stabilizer thud + spring clack
-          const osc1 = audioCtx.createOscillator();
-          const gain1 = audioCtx.createGain();
-          osc1.type = "sine";
-          osc1.frequency.setValueAtTime(140, now);
-          osc1.frequency.exponentialRampToValueAtTime(45, now + 0.05);
-          gain1.gain.setValueAtTime(0.35, now);
-          gain1.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
-          osc1.connect(gain1);
-          gain1.connect(audioCtx.destination);
-          osc1.start(now);
-          osc1.stop(now + 0.05);
-
-          // Subtle stabilizer click
-          const osc2 = audioCtx.createOscillator();
-          const gain2 = audioCtx.createGain();
-          osc2.type = "triangle";
-          osc2.frequency.setValueAtTime(2100, now);
-          osc2.frequency.exponentialRampToValueAtTime(300, now + 0.015);
-          gain2.gain.setValueAtTime(0.18, now);
-          gain2.gain.exponentialRampToValueAtTime(0.001, now + 0.015);
-          osc2.connect(gain2);
-          gain2.connect(audioCtx.destination);
-          osc2.start(now);
-          osc2.stop(now + 0.015);
-
-        } else if (keyType === "enter" || keyType === "backspace") {
-          // Solid mechanical clack
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.type = "triangle";
-          osc.frequency.setValueAtTime(1200, now);
-          osc.frequency.exponentialRampToValueAtTime(90, now + 0.035);
-          gain.gain.setValueAtTime(0.28, now);
-          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          osc.start(now);
-          osc.stop(now + 0.035);
-
-        } else {
-          // Crisp mechanical blue switch click
-          const oscSnap = audioCtx.createOscillator();
-          const gainSnap = audioCtx.createGain();
-          oscSnap.type = "sine";
-          oscSnap.frequency.setValueAtTime(1750, now);
-          oscSnap.frequency.exponentialRampToValueAtTime(320, now + 0.018);
-          gainSnap.gain.setValueAtTime(0.25, now);
-          gainSnap.gain.exponentialRampToValueAtTime(0.001, now + 0.018);
-          oscSnap.connect(gainSnap);
-          gainSnap.connect(audioCtx.destination);
-          oscSnap.start(now);
-          oscSnap.stop(now + 0.018);
-
-          // Bottom out bottom body clack
-          const oscThud = audioCtx.createOscillator();
-          const gainThud = audioCtx.createGain();
-          oscThud.type = "triangle";
-          oscThud.frequency.setValueAtTime(220, now + 0.004);
-          oscThud.frequency.exponentialRampToValueAtTime(60, now + 0.032);
-          gainThud.gain.setValueAtTime(0.22, now + 0.004);
-          gainThud.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
-          oscThud.connect(gainThud);
-          gainThud.connect(audioCtx.destination);
-          oscThud.start(now + 0.004);
-          oscThud.stop(now + 0.032);
-        }
-      } catch (e) {}
-    }
-
-    // Refresh dynamic key labels for Shift & Caps
-    function refreshKeyboardLegends() {
-      const isUpper = (isShiftActive && !isCapsLock) || (!isShiftActive && isCapsLock);
-
-      document.querySelectorAll(".mech-key.char-key").forEach(keyEl => {
-        const baseChar = keyEl.dataset.char;
-        keyEl.textContent = isUpper ? baseChar.toUpperCase() : baseChar.toLowerCase();
-      });
-
-      // Update number and symbol keys
-      document.querySelectorAll(".mech-key[data-shift]").forEach(keyEl => {
-        const mainLegend = keyEl.querySelector(".main-legend");
-        const subLegend = keyEl.querySelector(".sub-legend");
-        if (mainLegend && subLegend) {
-          if (isShiftActive) {
-            mainLegend.style.fontWeight = "800";
-            mainLegend.style.color = "#2563eb";
-            subLegend.style.opacity = "0.4";
-          } else {
-            mainLegend.style.fontWeight = "700";
-            mainLegend.style.color = "";
-            subLegend.style.opacity = "0.65";
-          }
-        }
-      });
-    }
-
-    // Mechanical Key Press Handler
-    function handleMechanicalKeyPress(keyEl) {
-      keyEl.classList.add("active-press");
-      setTimeout(() => keyEl.classList.remove("active-press"), 110);
-
-      const keyName = keyEl.dataset.key;
-      const charVal = keyEl.dataset.char;
-      const shiftVal = keyEl.dataset.shift;
-      const modifier = keyEl.dataset.modifier;
-
-      // Haptics & Sound
-      if (keyName === "space") {
-        playMechanicalSwitchSound("space");
-        triggerHaptic("dragStart"); // 36ms punchy thud
-      } else if (keyName === "enter" || keyName === "backspace") {
-        playMechanicalSwitchSound("enter");
-        triggerHaptic("gpBumper"); // 35ms
-      } else {
-        playMechanicalSwitchSound("regular");
-        triggerHaptic("gpButton"); // 30ms mechanical click
-      }
-
-      // Modifiers Latch Handling (Shift, Ctrl, Alt)
-      if (modifier === "shift") {
-        isShiftActive = !isShiftActive;
-        if (keyShiftL) keyShiftL.classList.toggle("latched", isShiftActive);
-        if (keyShiftR) keyShiftR.classList.toggle("latched", isShiftActive);
-        refreshKeyboardLegends();
-        return;
-      }
-
-      if (modifier === "ctrl") {
-        isCtrlActive = !isCtrlActive;
-        if (keyCtrlL) keyCtrlL.classList.toggle("latched", isCtrlActive);
-        if (keyCtrlR) keyCtrlR.classList.toggle("latched", isCtrlActive);
-        return;
-      }
-
-      if (modifier === "alt") {
-        isAltActive = !isAltActive;
-        if (keyAltL) keyAltL.classList.toggle("latched", isAltActive);
-        if (keyAltR) keyAltR.classList.toggle("latched", isAltActive);
-        return;
-      }
-
-      // Caps Lock Toggle
-      if (keyName === "caps_lock") {
-        isCapsLock = !isCapsLock;
-        if (keyCapsLock) keyCapsLock.classList.toggle("latched", isCapsLock);
-        if (mechCapsIndicator) mechCapsIndicator.classList.toggle("active", isCapsLock);
-        refreshKeyboardLegends();
-        socket.emit("key", { name: "caps_lock", action: "tap" });
-        return;
-      }
-
-      // Determine Character or Special Key Payload
-      let sendPayload = null;
-
-      if (charVal) {
-        if (isShiftActive && shiftVal) {
-          sendPayload = shiftVal;
-        } else {
-          const isUpper = (isShiftActive && !isCapsLock) || (!isShiftActive && isCapsLock);
-          sendPayload = isUpper ? charVal.toUpperCase() : charVal.toLowerCase();
-        }
-      } else if (keyName) {
-        sendPayload = keyName;
-      }
-
-      if (!sendPayload) return;
-
-      // Handle active modifiers (e.g. Ctrl + C, Alt + Tab)
-      if (isCtrlActive) {
-        socket.emit("key", { name: "ctrl", action: "press" });
-      }
-      if (isAltActive) {
-        socket.emit("key", { name: "alt", action: "press" });
-      }
-
-      socket.emit("key", { name: sendPayload, action: "tap" });
-
-      if (isCtrlActive) {
-        socket.emit("key", { name: "ctrl", action: "release" });
-        isCtrlActive = false;
-        if (keyCtrlL) keyCtrlL.classList.remove("latched");
-        if (keyCtrlR) keyCtrlR.classList.remove("latched");
-      }
-      if (isAltActive) {
-        socket.emit("key", { name: "alt", action: "release" });
-        isAltActive = false;
-        if (keyAltL) keyAltL.classList.remove("latched");
-        if (keyAltR) keyAltR.classList.remove("latched");
-      }
-
-      // If shift was one-time latched, reset it
-      if (isShiftActive) {
-        isShiftActive = false;
-        if (keyShiftL) keyShiftL.classList.remove("latched");
-        if (keyShiftR) keyShiftR.classList.remove("latched");
-        refreshKeyboardLegends();
-      }
-    }
-
-    // Attach listeners to all physical mechanical keys
-    document.querySelectorAll(".mech-key").forEach(keyEl => {
-      keyEl.addEventListener("touchstart", (e) => {
-        if (e.cancelable) e.preventDefault();
-        handleMechanicalKeyPress(keyEl);
-      }, { passive: false });
-
-      keyEl.addEventListener("mousedown", (e) => {
-        handleMechanicalKeyPress(keyEl);
-      });
-    });
-
-    // Keyboard Fullscreen Toggle
-    function updateMechFullscreenUI() {
-      const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement);
-      if (mechFullscreenBtn) {
-        const enterIcon = mechFullscreenBtn.querySelector(".fs-icon-enter");
-        const exitIcon = mechFullscreenBtn.querySelector(".fs-icon-exit");
-        const label = mechFullscreenBtn.querySelector("span");
-        if (enterIcon && exitIcon) {
-          enterIcon.style.display = isFs ? "none" : "block";
-          exitIcon.style.display = isFs ? "block" : "none";
-        }
-        if (label) label.textContent = isFs ? "Exit Full" : "Fullscreen";
-        mechFullscreenBtn.classList.toggle("is-fullscreen", isFs);
-      }
-    }
-
-    if (mechFullscreenBtn) {
-      mechFullscreenBtn.addEventListener("click", () => {
-        triggerHaptic("click");
-        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-          const target = document.documentElement;
-          if (target.requestFullscreen) {
-            target.requestFullscreen().catch(() => {});
-          } else if (target.webkitRequestFullscreen) {
-            target.webkitRequestFullscreen();
-          }
-          if (screen.orientation && screen.orientation.lock) {
-            screen.orientation.lock("landscape").catch(() => {});
-          }
-        } else {
-          if (document.exitFullscreen) {
-            document.exitFullscreen().catch(() => {});
-          } else if (document.webkitExitFullscreen) {
-            document.webkitExitFullscreen();
-          }
-        }
-      });
-    }
-
-    document.addEventListener("fullscreenchange", updateMechFullscreenUI);
-    document.addEventListener("webkitfullscreenchange", updateMechFullscreenUI);
-
-    // ==================== Media Controls ====================
-    const mediaButtons = document.querySelectorAll(".media-btn");
-    mediaButtons.forEach(btn => {
-      btn.addEventListener("click", () => {
-        const keyName = btn.dataset.key;
-        if (!keyName) return;
-        triggerHaptic("click");
-        socket.emit("key", { name: keyName, action: "tap" });
-      });
-    });
   </script>
+  <script src="/static/js/app.js"></script>
 </body>
 </html>

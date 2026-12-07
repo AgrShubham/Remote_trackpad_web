@@ -284,6 +284,8 @@ All events are transmitted via JSON payloads over WebSocket:
 | `gamepad_button_up` | Client $\rightarrow$ Server | `{"button": string, "key": string}` | Gamepad button released. |
 | `gamepad_stick_sync` | Client $\rightarrow$ Server | `{"keys": string[]}` | Diffs active thumbstick keys and only emits changes. |
 | `gamepad_release_all`| Client $\rightarrow$ Server | `{}` | Emergency safety release for all held gamepad keys. |
+| `shortcut` | Client $\rightarrow$ Server | `{"keys": string[]}` | Executes a multi-key combo (e.g. `["win", "l"]`, `["ctrl", "c"]`). |
+| `ping_check` | Client $\rightarrow$ Server | `{"ts": number}` | Latency probe echoed back as `pong_check` with the client timestamp. |
 
 ---
 
@@ -292,21 +294,18 @@ All events are transmitted via JSON payloads over WebSocket:
 ```
 Remote Mouse/
 ├── server.py                 # Core Python backend: Flask app, Socket.IO handlers, pynput automation
+├── DESIGN_PRINCIPLES.md      # Matte monochrome UI/UX & architecture specification
 ├── static/
-│   └── socket.io.min.js      # Bundled Socket.IO client library (ensures 100% offline functionality)
+│   ├── socket.io.min.js      # Bundled Socket.IO client library (100% offline LAN operation)
+│   ├── css/app.css           # Obsidian Dark & Studio Light design system + all deck layouts
+│   ├── js/app.js             # Client state, Socket.IO, Trackpad, Keyboard, Gamepad Studio & Settings
+│   ├── images/app-logo.png   # App icon used in Splash, Hub header, and favicon
+│   └── sounds/*.wav          # Tactile click & mechanical key audio samples
 ├── templates/
-│   └── index.html            # Complete single-page frontend (HTML5, CSS3, JavaScript engines)
-├── assets/
-│   ├── banner.jpg            # High-resolution project banner for GitHub README
-│   ├── Trackpad .png         # Standard trackpad interface preview
-│   ├── Trackpad fullscreen.png # Edge-to-edge fullscreen trackpad preview
-│   ├── Gamepad layout 1.png  # Asymmetric Xbox-style gamepad console preview
-│   ├── Gmepad layout 2.png   # Symmetric PlayStation-style gamepad console preview
-│   ├── Keyboard control.png  # 80% TKL physical mechanical keyboard preview
-│   └── media control.png     # Media & volume controls interface preview
+│   └── index.html            # Semantic HTML shell for Home Hub, 6 Control Decks, BottomDock & Modals
+├── assets/                   # README banner and reference screenshots
 ├── PROJECT_DETAILS.md        # Comprehensive technical architecture & project documentation (this file)
-├── README.md                 # User-facing repository overview, quickstart & feature summary
-└── walkthrough.md            # Verified execution logs, changelogs & verification evidence
+└── README.md                 # User-facing repository overview, quickstart & feature summary
 ```
 
 ---

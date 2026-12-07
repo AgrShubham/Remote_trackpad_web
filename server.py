@@ -1,5 +1,7 @@
+import os
+import socket
 from flask import Flask, render_template
-from flask_socketio import SocketIO
+from flask_socketio import SocketIO, emit
 from pynput.mouse import Controller as MouseController, Button
 from pynput.keyboard import Controller as KeyboardController, Key
 
@@ -67,9 +69,25 @@ KEY_MAP = {
 }
 
 
+def get_local_ip():
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return "127.0.0.1"
+
+
 @app.route("/")
 def index():
-    return render_template("index.html")
+    return render_template(
+        "index.html",
+        server_name=socket.gethostname(),
+        server_ip=get_local_ip(),
+        server_port=int(os.environ.get("PORT", 5000)),
+    )
 
 
 # ----------------- Mouse handlers ----------------- #
@@ -330,6 +348,40 @@ def handle_gamepad_release_all():
         print("Error in gamepad_release_all:", e)
 
 
+@socketio.on("ping_check")
+def handle_ping_check(data):
+    ts = data.get("ts") if isinstance(data, dict) else None
+    emit("pong_check", {"ts": ts})
+
+
+@socketio.on("shortcut")
+def handle_shortcut(data):
+    """
+    Execute a multi-key shortcut combo, e.g. {"keys": ["win", "l"]}.
+    """
+    try:
+        keys = data.get("keys", []) if isinstance(data, dict) else []
+        resolved = []
+        for k in keys:
+            k_str = str(k).lower()
+            if k_str in ("win", "windows", "super"):
+                k_str = "cmd"
+            mapped = KEY_MAP.get(k_str)
+            if mapped is not None:
+                resolved.append(mapped)
+            elif len(k_str) == 1:
+                resolved.append(k_str)
+        if not resolved:
+            return
+        for k in resolved:
+            keyboard.press(k)
+        for k in reversed(resolved):
+            keyboard.release(k)
+    except Exception as e:
+        print("Error in shortcut:", e)
+
+
 if __name__ == "__main__":
     # debug=True so we see errors clearly in the terminal
-    socketio.run(app, host="0.0.0.0", port=5000, debug=True, allow_unsafe_werkzeug=True)
+    port = int(os.environ.get("PORT", 5000))
+    socketio.run(app, host="0.0.0.0", port=port, debug=True, allow_unsafe_werkzeug=True)
